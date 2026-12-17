@@ -1,0 +1,72 @@
+# =============================================================================================
+# Avanta · Recolector de logs de servicios → MinIO (bucket logs, prefijo services/)
+#
+# Flujo: stdout/stderr de cada contenedor → driver `fluentd` de Docker (asíncrono, no bloquea el
+# servicio) → este recolector (entrada forward) → buffer en disco → archivos JSON Lines
+# comprimidos con gzip en MinIO, en lotes (por tamaño o por tiempo), con reintentos sin límite.
+#
+# Garantías:
+# - Nunca una petición a MinIO por línea: se acumula hasta S3_TOTAL_FILE_SIZE o S3_UPLOAD_TIMEOUT.
+# - El buffer está en un volumen persistente: sobrevive a reinicios del recolector y de MinIO.
+# - Un bloque solo se elimina del buffer después de que MinIO confirma la escritura.
+# - Si el buffer alcanza su límite (storage.total_limit_size) se descartan los bloques más
+#   antiguos: es el único caso de pérdida y se vigila con las métricas en :2020.
+#
+# Los logs de tareas de Airflow NO pasan por aquí: Airflow los sube directamente a logs/airflow/.
+# =============================================================================================
+service:
+  flush: 5
+  log_level: info
+  parsers_file: /fluent-bit/etc/parsers.conf
+  http_server: on
+  http_listen: 0.0.0.0
+  http_port: 2020
+  health_check: on
+  hc_errors_count: 5
+  hc_retry_failure_count: 5
+  hc_period: 60
+  storage.path: /fluent-bit/buffer/flb
+  storage.sync: full
+  storage.checksum: on
+  storage.metrics: on
+  storage.backlog.mem_limit: 16M
+  storage.max_chunks_up: 64
+
+pipeline:
+  inputs:
+    - name: forward
+      listen: 0.0.0.0
+      port: 24224
+      storage.type: filesystem
+      buffer_chunk_size: 1M
+      buffer_max_size: 8M
+
+  filters:
+    # Si la línea es JSON (logging estructurado de la plataforma, RabbitMQ), se expande en
+    # campos; si no lo es, el registro queda intacto en `log`.
+    - name: parser
+      match: 'avanta.*'
+      key_name: log
+      parser: json
+      reserve_data: on
+      preserve_key: off
+
+  outputs:
+    - name: s3
+      match: 'avanta.*'
+      bucket: logs
+      region: ${S3_REGION}
+      endpoint: ${S3_ENDPOINT_URL}
+      use_put_object: on
+      compression: gzip
+      content_type: application/x-ndjson
+      total_file_size: ${S3_TOTAL_FILE_SIZE}
+      upload_timeout: ${S3_UPLOAD_TIMEOUT}
+      # services/<contenedor>/AAAA/MM/DD/HHMMSS-<uuid>.jsonl.gz
+      s3_key_format: /services/$TAG[1]/%Y/%m/%d/%H%M%S-$UUID.jsonl.gz
+      s3_key_format_tag_delimiters: .
+      store_dir: /fluent-bit/buffer/s3
+      store_dir_limit_size: ${BUFFER_LIMIT_SIZE}
+      storage.total_limit_size: ${BUFFER_LIMIT_SIZE}
+      auto_retry_requests: true
+      retry_limit: no_limits

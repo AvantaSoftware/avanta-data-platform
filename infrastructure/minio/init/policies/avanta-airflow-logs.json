@@ -1,0 +1,45 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "UbicacionDelBucket",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetBucketLocation"
+      ],
+      "Resource": [
+        "arn:aws:s3:::logs"
+      ]
+    },
+    {
+      "Sid": "ListarSoloLogsDeAirflow",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket"
+      ],
+      "Resource": [
+        "arn:aws:s3:::logs"
+      ],
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "airflow/*",
+            "airflow"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "LeerYEscribirLogsDeTareas",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:AbortMultipartUpload"
+      ],
+      "Resource": [
+        "arn:aws:s3:::logs/airflow/*"
+      ]
+    }
+  ]
+}
