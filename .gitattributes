@@ -1,0 +1,9 @@
+# Finales de línea LF en el repositorio y en las copias de trabajo, en cualquier sistema.
+# Los scripts, SQL y configuraciones se montan en contenedores Linux: un CRLF los rompe.
+* text=auto eol=lf
+
+# Binarios
+*.png binary
+*.jpg binary
+*.gz binary
+*.parquet binary

@@ -1,0 +1,260 @@
+[project]
+name = "avanta-data-platform"
+version = "0.2.0"
+description = "Avanta Data Engineering Platform: procesamiento batch (Airflow + Celery + Polars) y capa de Data Serving."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# Dependencias comunes a todos los entornos de ejecución (workers, scheduler y Data Serving).
+# Las versiones mínimas coinciden con las restricciones oficiales de Airflow 3.4.1 / Python 3.12
+# (infrastructure/airflow/constraints-3.4.1-python3.12.txt) para que la imagen de Airflow y la
+# imagen de Data Serving resuelvan exactamente las mismas versiones compartidas.
+dependencies = [
+    "pydantic>=2.14.4,<3",
+    "pydantic-settings>=2.16.4,<3",
+    "sqlalchemy>=2.0.59,<2.1",       # Solo SQLAlchemy Core (sin ORM). Sujeto a validación (ADR-0004).
+    "psycopg[binary]>=3.3.9,<3.4",   # Driver PostgreSQL de la plataforma (psycopg 3).
+    "boto3>=1.43.117,<2",            # Cliente S3 para MinIO; ya es dependencia del proveedor Amazon de Airflow.
+    "structlog>=26.1.0,<27",         # Logging estructurado JSON; ya es dependencia de Airflow 3.
+]
+
+[project.optional-dependencies]
+# Worker ETL y worker documental (se instalan dentro de la imagen de Airflow).
+processing = [
+    "polars>=2.2.0,<3",              # Motor de procesamiento; lee y escribe Parquet de forma nativa (sin PyArrow).
+    "httpx>=0.28.1,<0.29",           # Cliente HTTP para la futura ingesta de SECOP II.
+]
+# Data Serving Layer (imagen independiente, sin Airflow).
+serving = [
+    "fastapi>=0.165.2,<0.166",
+    "uvicorn>=0.55.0,<0.56",
+]
+# Migraciones propias de avanta_analytics (propuesta, sujeta a validación: ADR-0004).
+migrations = [
+    "alembic>=1.20.1,<1.21",
+]
+
+[dependency-groups]
+# Airflow y sus proveedores. Solo se instala en la imagen Linux de Airflow, siempre junto con el
+# archivo de restricciones oficial. Airflow no se ejecuta de forma nativa en Windows.
+airflow = [
+    "apache-airflow==3.4.1",
+    "apache-airflow-providers-celery==4.0.1",
+    "apache-airflow-providers-postgres==7.1.2",
+    "apache-airflow-providers-amazon==9.42.0",  # Logs remotos de tareas en S3/MinIO.
+    # La imagen base trae uv 0.13.13; las restricciones oficiales de 3.4.1 fijan 0.13.14. Se instala
+    # como paquete (con hash) para que binario y metadatos coincidan con la versión estándar.
+    "uv==0.13.14",
+]
+# Pruebas de infraestructura ejecutadas desde el host contra los servicios en Docker.
+dev = [
+    "pytest>=9.2.0,<10",
+    "amqp>=5.4.2,<6",                # Cliente AMQP mínimo para probar la autenticación de RabbitMQ.
+]
+
+[tool.uv]
+constraint-dependencies = [
+    # BEGIN airflow-constraints (generado por scripts/sync_airflow_constraints.py; no editar a mano)
+    "a2wsgi==1.10.11",
+    "aiohappyeyeballs==2.7.1",
+    "aiohttp==3.14.5",
+    "aiosignal==1.4.0",
+    "aiosmtplib==5.1.3",
+    "aiosqlite==0.22.1",
+    "alembic==1.20.1",
+    "amqp==5.4.2",
+    "annotated-doc==0.0.7",
+    "annotated-types==0.8.0",
+    "anyio==4.16.0",
+    "apache-airflow-providers-amazon==9.42.0",
+    "apache-airflow-providers-celery==4.0.1",
+    "apache-airflow-providers-common-compat==1.23.1",
+    "apache-airflow-providers-common-io==1.11.2",
+    "apache-airflow-providers-common-sql==3.2.0",
+    "apache-airflow-providers-http==6.4.1",
+    "apache-airflow-providers-postgres==7.1.2",
+    "apache-airflow-providers-smtp==3.2.2",
+    "apache-airflow-providers-standard==1.22.1",
+    "argcomplete==3.8.0",
+    "arrow==1.4.0",
+    "asgiref==3.13.0",
+    "asn1crypto==1.5.1",
+    "asyncpg==0.32.0",
+    "attrs==26.1.0",
+    "babel==2.19.0",
+    "beautifulsoup4==4.15.0",
+    "billiard==4.3.2",
+    "boto3==1.43.117",
+    "botocore==1.43.117",
+    "cachetools==8.0.5",
+    "cadwyn==9.1.0",
+    "cadwyn-core==9.1.0",
+    "celery==5.6.3",
+    "certifi==2026.11.20",
+    "cffi==2.1.1",
+    "charset-normalizer==3.5.3",
+    "click==8.5.1",
+    "click-didyoumean==0.3.1",
+    "click-plugins==1.1.1.2",
+    "click-repl==0.4.1",
+    "colorama==0.4.6",
+    "colorlog==6.12.0",
+    "cron-descriptor==2.3.12",
+    "croniter==7.0.0",
+    "cryptography==50.0.2",
+    "deprecated==3.0.1",
+    "dill==0.4.1",
+    "dnspython==2.9.2",
+    "email-validator==2.4.0",
+    "fastapi==0.165.2",
+    "fastapi-cli==0.0.34",
+    "flower==2.2.0",
+    "frozenlist==1.8.0",
+    "fsspec==2026.9.0",
+    "googleapis-common-protos==1.76.0",
+    "greenback==1.3.0",
+    "greenlet==3.5.6",
+    "grpcio==1.86.0",
+    "h11==0.16.0",
+    "httpcore==1.0.9",
+    "httpcore2==2.18.0",
+    "httptools==0.9.0",
+    "httpx==0.28.1",
+    "httpx2==2.18.0",
+    "humanize==4.17.0",
+    "idna==3.21",
+    "importlib-metadata==10.2.0",
+    "inflection==0.6.1",
+    "isoduration==20.11.0",
+    "itsdangerous==2.2.0",
+    "jinja2==3.1.6",
+    "jmespath==1.1.0",
+    "jsonpath-ng==1.17.0",
+    "jsonschema==4.26.0",
+    "jsonschema-specifications==2025.9.1",
+    "kombu==5.6.2",
+    "lazy-importer==0.1.0",
+    "lazy-object-proxy==1.13.0",
+    "libcst==1.9.0",
+    "linkify-it-py==2.2.0",
+    "lockfile==0.12.2",
+    "lxml==6.2.1",
+    "mako==1.4.3",
+    "markdown-it-py==4.3.0",
+    "markupsafe==3.0.4",
+    "marshmallow==4.4.0",
+    "mdurl==0.1.2",
+    "methodtools==0.4.7",
+    "more-itertools==11.2.1",
+    "msgspec==0.22.0",
+    "multidict==7.2.1",
+    "natsort==8.4.0",
+    "opentelemetry-api==1.46.1",
+    "opentelemetry-exporter-http-transport==0.67b1",
+    "opentelemetry-exporter-otlp==1.46.1",
+    "opentelemetry-exporter-otlp-common==0.67b1",
+    "opentelemetry-exporter-otlp-proto-common==1.46.1",
+    "opentelemetry-exporter-otlp-proto-grpc==1.46.1",
+    "opentelemetry-exporter-otlp-proto-http==1.46.1",
+    "opentelemetry-proto==1.46.1",
+    "opentelemetry-sdk==1.46.1",
+    "opentelemetry-semantic-conventions==0.67b1",
+    "outcome==1.3.0.post0",
+    "packaging==26.4",
+    "pathlib-abc==0.5.2",
+    "pathspec==1.1.1",
+    "pendulum==3.3.0",
+    "pluggy==1.7.0",
+    "polars==2.2.0",
+    "polars-runtime-32==2.2.0",
+    "prometheus-client==0.26.0",
+    "prompt-toolkit==3.0.53",
+    "propcache==0.5.4",
+    "protobuf==6.33.6",
+    "psutil==7.2.2",
+    "psycopg==3.3.9",
+    "psycopg-binary==3.3.9",
+    "psycopg2-binary==2.9.13",
+    "pyathena==4.4.0",
+    "pycparser==3.12",
+    "pydantic==2.14.4",
+    "pydantic-core==2.50.5",
+    "pydantic-extra-types==2.11.1",
+    "pydantic-settings==2.16.4",
+    "pygments==2.21.0",
+    "pygtrie==2.6.2",
+    "pyjwt==2.15.1",
+    "python-daemon==3.1.2",
+    "python-dateutil==2.9.0.post0",
+    "python-dotenv==1.2.4",
+    "python-multipart==0.0.34",
+    "python-slugify==9.2.0",
+    "pytz==2026.6",
+    "pyyaml==6.0.4",
+    "redis==6.4.0",
+    "redshift-connector==2.2.0",
+    "referencing==0.37.0",
+    "requests==2.34.2",
+    "requests-toolbelt==1.0.0",
+    "rich==15.0.0",
+    "rich-argparse==1.8.0",
+    "rich-toolkit==0.20.6",
+    "rpds-py==2026.9.1",
+    "s3transfer==0.19.3",
+    "sagemaker-studio==1.0.28",
+    "scramp==1.4.18",
+    "setproctitle==1.3.8",
+    "setuptools==84.2.1",
+    "shellingham==1.5.4",
+    "six==1.17.0",
+    "sniffio==1.3.1",
+    "soupsieve==4.1.4",
+    "sqlalchemy==2.0.59",
+    "sqlparse==0.6.1",
+    "starlette==1.10.0",
+    "structlog==26.1.0",
+    "svcs==26.2.0",
+    "tabulate==0.10.0",
+    "tenacity==9.1.4",
+    "termcolor==3.4.0",
+    "text-unidecode==1.3",
+    "tornado==6.6.2",
+    "truststore==0.10.5",
+    "typer==0.29.3",
+    "typing-extensions==4.16.0",
+    "typing-inspection==0.4.5",
+    "tzdata==2026.6",
+    "tzlocal==5.4.5",
+    "universal-pathlib==0.3.11",
+    "urllib3==2.8.0",
+    "uuid6==2025.0.1",
+    "uv==0.13.14",
+    "uvicorn==0.55.0",
+    "uvloop==0.23.0",
+    "vine==5.1.0",
+    "watchfiles==1.3.0",
+    "watchtower==3.4.0",
+    "wcwidth==0.9.6",
+    "websockets==17.4",
+    "wirerope==1.0.0",
+    "wrapt==2.5.2",
+    "yarl==1.25.1",
+    "zipp==4.1.2",
+    # END airflow-constraints
+]
+# El entorno local incluye todo salvo Airflow: `uv sync` instala dev + extras de la plataforma.
+default-groups = ["dev"]
+required-version = ">=0.13.14,<0.14"
+
+[tool.uv.build-backend]
+module-name = "avanta_data"
+
+[build-system]
+requires = ["uv_build>=0.13.14,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "infra: requiere los servicios de Docker Compose en ejecución",
+]

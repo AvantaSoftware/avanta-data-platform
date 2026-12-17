@@ -1,0 +1,10 @@
+# El contexto de build solo necesita: pyproject.toml, uv.lock, README.md, src/ e infrastructure/.
+**
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!infrastructure/airflow/constraints-3.4.1-python3.12.txt
+!infrastructure/airflow/init.sh
+**/__pycache__
+**/*.py[cod]
