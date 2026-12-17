@@ -1,0 +1,510 @@
+# =============================================================================================
+# Avanta · Data Engineering Platform · entorno local (Docker Compose)
+#
+#   Persistencia   postgres (avanta_analytics · avanta_core · airflow_metadata), minio
+#   Mensajería     rabbitmq (broker de CeleryExecutor)
+#   Orquestación   airflow-apiserver, airflow-scheduler, airflow-dag-processor
+#   Procesamiento  airflow-worker-etl (cola etl), airflow-worker-documents (cola documents)
+#   Observabilidad fluent-bit (logs de servicios → MinIO)
+#   Inicialización postgres-init, minio-init, rabbitmq-init, airflow-init (idempotentes)
+#   Data Serving   data-serving (perfil "serving": no arranca por defecto)
+#
+# El nombre de proyecto "avanta" se conserva: reutiliza los volúmenes existentes
+# (avanta_postgres-data, avanta_minio-data, avanta_rabbitmq-data) sin moverlos ni borrarlos.
+# Todos los puertos se publican solo en 127.0.0.1. Configuración: .env (ver .env.example).
+# =============================================================================================
+name: avanta
+
+x-logging: &logging
+  # Envío asíncrono al recolector: si fluent-bit no está disponible, el servicio no se bloquea.
+  driver: fluentd
+  options:
+    fluentd-address: "127.0.0.1:${FLUENT_BIT_FORWARD_HOST_PORT:-24224}"
+    fluentd-async: "true"
+    fluentd-max-retries: "1000000"
+    mode: non-blocking
+    max-buffer-size: 8m
+    tag: "avanta.{{.Name}}"
+
+x-airflow-common: &airflow-common
+  image: avanta/airflow:3.4.1-avanta-0.2.0
+  build:
+    context: .
+    dockerfile: infrastructure/docker/airflow.Dockerfile
+  restart: unless-stopped
+  init: false               # la imagen oficial ya usa dumb-init como PID 1
+  logging: *logging
+  networks: [platform]
+  volumes:
+    - ./orchestration/airflow/dags:/opt/airflow/dags:ro
+    - airflow-logs:/opt/airflow/logs
+  environment: &airflow-env
+    TZ: ${TZ}
+    AIRFLOW_UID: "50000"
+    # --- Núcleo y ejecutor
+    AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: ${TZ}
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__PARALLELISM: ${AIRFLOW_PARALLELISM}
+    AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: ${AIRFLOW_MAX_ACTIVE_TASKS_PER_DAG}
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__CORE__TEST_CONNECTION: Disabled
+    AIRFLOW__OPERATORS__DEFAULT_QUEUE: ${AIRFLOW_DEFAULT_QUEUE}
+    # --- Metadatos (airflow_metadata) y Celery (RabbitMQ + result backend en PostgreSQL)
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres:5432/${AIRFLOW_DB_NAME}
+    AIRFLOW__DATABASE__SQL_ALCHEMY_POOL_SIZE: "5"
+    AIRFLOW__CELERY__BROKER_URL: amqp://${RABBITMQ_AIRFLOW_USER}:${RABBITMQ_AIRFLOW_PASSWORD}@rabbitmq:5672/${RABBITMQ_VHOST}
+    AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres:5432/${AIRFLOW_DB_NAME}
+    AIRFLOW__CELERY__WORKER_PREFETCH_MULTIPLIER: "1"
+    AIRFLOW__CELERY__OPERATION_TIMEOUT: "10"
+    # Canal de control y eventos con colas exclusivas (RabbitMQ 4.x): ver avanta_data/workers/celery_config.py
+    AIRFLOW__CELERY__CELERY_CONFIG_OPTIONS: avanta_data.workers.celery_config.CELERY_CONFIG
+    # Solo informativo con RabbitMQ (aplica a Redis/SQS); se alinea con el consumer-timeout del broker.
+    AIRFLOW__CELERY_BROKER_TRANSPORT_OPTIONS__VISIBILITY_TIMEOUT: "36000"
+    # --- API server y autenticación
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_API_SECRET_KEY}
+    AIRFLOW__API__EXPOSE_CONFIG: "false"
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: ${AIRFLOW_ADMIN_USER}:admin
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/auth/passwords.json
+    # --- Logs de tareas en MinIO (bucket logs, prefijo airflow/), cuenta exclusiva de logs
+    AIRFLOW__LOGGING__REMOTE_LOGGING: "true"
+    AIRFLOW__LOGGING__REMOTE_BASE_LOG_FOLDER: s3://logs/airflow
+    AIRFLOW__LOGGING__REMOTE_LOG_CONN_ID: avanta_minio_logs
+    AIRFLOW__LOGGING__DELETE_LOCAL_LOGS: "true"
+    AIRFLOW__LOGGING__LOGGING_LEVEL: ${LOG_LEVEL}
+    AIRFLOW_CONN_AVANTA_MINIO_LOGS: >-
+      {"conn_type": "aws", "login": "${MINIO_AIRFLOW_LOGS_ACCESS_KEY}",
+       "password": "${MINIO_AIRFLOW_LOGS_SECRET_KEY}",
+       "extra": {"endpoint_url": "http://minio:9000", "region_name": "${MINIO_REGION}"}}
+  depends_on: &airflow-depends-on
+    airflow-init:
+      condition: service_completed_successfully
+    rabbitmq:
+      condition: service_healthy
+
+# Variables de los workers: además de Airflow, credenciales de procesamiento (solo workers).
+x-worker-env: &worker-env
+  <<: *airflow-env
+  DUMB_INIT_SETSID: "0"     # SIGTERM solo al proceso principal: apagado ordenado de Celery
+  APP_ENV: ${APP_ENV}
+  LOG_LEVEL: ${LOG_LEVEL}
+  LOG_FORMAT: ${LOG_FORMAT}
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  ANALYTICS_DB_NAME: ${ANALYTICS_DB_NAME}
+  ANALYTICS_DB_USER: ${ANALYTICS_DB_USER}
+  ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD}
+  S3_ENDPOINT_URL: http://minio:9000
+  S3_REGION: ${MINIO_REGION}
+  S3_ACCESS_KEY: ${MINIO_PROCESSING_ACCESS_KEY}
+  S3_SECRET_KEY: ${MINIO_PROCESSING_SECRET_KEY}
+  S3_CHECKSUM_ALGORITHM: ${S3_CHECKSUM_ALGORITHM}
+
+services:
+  # ------------------------------------------------------------------------------------------
+  # Persistencia
+  # ------------------------------------------------------------------------------------------
+  postgres:
+    image: postgres:17.12-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428   # misma versión mayor que el volumen existente (17)
+    restart: unless-stopped
+    logging: *logging
+    networks: [platform]
+    environment:
+      TZ: ${TZ}
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: postgres
+    command:
+      - postgres
+      - -c
+      - max_connections=${POSTGRES_MAX_CONNECTIONS}
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS}
+      - -c
+      - log_timezone=${TZ}
+      - -c
+      - log_connections=on
+      - -c
+      - log_min_duration_statement=${POSTGRES_LOG_MIN_DURATION_MS}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits: {cpus: "${POSTGRES_CPUS}", memory: "${POSTGRES_MEMORY}"}
+
+  postgres-init:
+    image: postgres:17.12-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+    restart: "no"
+    logging: *logging
+    networks: [platform]
+    entrypoint: ["sh", "/init/init.sh"]
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_SUPERUSER}
+      PGPASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      ANALYTICS_DB_NAME: ${ANALYTICS_DB_NAME}
+      ANALYTICS_DB_USER: ${ANALYTICS_DB_USER}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD}
+      SERVING_DB_USER: ${SERVING_DB_USER}
+      SERVING_DB_PASSWORD: ${SERVING_DB_PASSWORD}
+      SERVING_DB_STATEMENT_TIMEOUT: ${SERVING_DB_STATEMENT_TIMEOUT}
+      SERVING_DB_CONNECTION_LIMIT: ${SERVING_DB_CONNECTION_LIMIT}
+      CORE_DB_NAME: ${CORE_DB_NAME}
+      CORE_DB_USER: ${CORE_DB_USER}
+      CORE_DB_PASSWORD: ${CORE_DB_PASSWORD}
+      AIRFLOW_DB_NAME: ${AIRFLOW_DB_NAME}
+      AIRFLOW_DB_USER: ${AIRFLOW_DB_USER}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD}
+    volumes:
+      - ./infrastructure/postgres/init:/init:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  minio:
+    # PGSTY SILO: continuación mantenida de pgsty/minio (renombrado el 2026-08-06). Mismo formato de
+    # datos (.minio.sys), mismas variables MINIO_* y API S3 (ADR-0006, ADR-0011). El servicio conserva
+    # el nombre "minio" para no cambiar el volumen ni los endpoints de los demás servicios.
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+    restart: unless-stopped
+    logging: *logging
+    networks: [platform]
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      TZ: ${TZ}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_REGION: ${MINIO_REGION}
+      MINIO_BROWSER_REDIRECT: "false"
+    volumes:
+      - minio-data:/data
+    ports:
+      - "127.0.0.1:${MINIO_API_HOST_PORT}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_HOST_PORT}:9001"
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck", "ready"]   # sonda nativa de SILO (lectura/escritura lista)
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: {cpus: "${MINIO_CPUS}", memory: "${MINIO_MEMORY}"}
+
+  minio-init:
+    image: pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
+    restart: "no"
+    logging: *logging
+    networks: [platform]
+    entrypoint: ["sh", "/init/init.sh"]
+    environment:
+      MC_HOST_local: http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio:9000
+      MINIO_PROCESSING_ACCESS_KEY: ${MINIO_PROCESSING_ACCESS_KEY}
+      MINIO_PROCESSING_SECRET_KEY: ${MINIO_PROCESSING_SECRET_KEY}
+      MINIO_AIRFLOW_LOGS_ACCESS_KEY: ${MINIO_AIRFLOW_LOGS_ACCESS_KEY}
+      MINIO_AIRFLOW_LOGS_SECRET_KEY: ${MINIO_AIRFLOW_LOGS_SECRET_KEY}
+      MINIO_LOG_SHIPPER_ACCESS_KEY: ${MINIO_LOG_SHIPPER_ACCESS_KEY}
+      MINIO_LOG_SHIPPER_SECRET_KEY: ${MINIO_LOG_SHIPPER_SECRET_KEY}
+      MINIO_SERVING_ACCESS_KEY: ${MINIO_SERVING_ACCESS_KEY}
+      MINIO_SERVING_SECRET_KEY: ${MINIO_SERVING_SECRET_KEY}
+      MINIO_AI_ACCESS_KEY: ${MINIO_AI_ACCESS_KEY:-}
+      MINIO_AI_SECRET_KEY: ${MINIO_AI_SECRET_KEY:-}
+      MINIO_STAGING_EXPIRY_DAYS: ${MINIO_STAGING_EXPIRY_DAYS}
+      MINIO_LOGS_EXPIRY_DAYS: ${MINIO_LOGS_EXPIRY_DAYS}
+    volumes:
+      - ./infrastructure/minio/init:/init:ro
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  # ------------------------------------------------------------------------------------------
+  # Mensajería
+  # ------------------------------------------------------------------------------------------
+  rabbitmq:
+    image: rabbitmq:4.4.2-management-alpine@sha256:edcee80e7b2a6c010fcd8b243e3b70b92fa1f2785abcaac73d54cee3f2028d3b
+    hostname: rabbitmq                  # el nombre del nodo (rabbit@rabbitmq) debe coincidir con el volumen
+    restart: unless-stopped
+    logging: *logging
+    networks: [platform]
+    environment:
+      TZ: ${TZ}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_ADMIN_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_ADMIN_PASSWORD}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./infrastructure/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-avanta.conf:ro
+    ports:
+      - "127.0.0.1:${RABBITMQ_AMQP_HOST_PORT}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_HOST_PORT}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits: {cpus: "${RABBITMQ_CPUS}", memory: "${RABBITMQ_MEMORY}"}
+
+  rabbitmq-init:
+    image: rabbitmq:4.4.2-management-alpine@sha256:edcee80e7b2a6c010fcd8b243e3b70b92fa1f2785abcaac73d54cee3f2028d3b
+    restart: "no"
+    logging: *logging
+    networks: [platform]
+    entrypoint: ["sh", "/init/init.sh"]
+    environment:
+      RABBITMQADMIN_TARGET_HOST: rabbitmq
+      RABBITMQADMIN_TARGET_PORT: "15672"
+      RABBITMQADMIN_USERNAME: ${RABBITMQ_ADMIN_USER}
+      RABBITMQADMIN_PASSWORD: ${RABBITMQ_ADMIN_PASSWORD}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST}
+      RABBITMQ_AIRFLOW_USER: ${RABBITMQ_AIRFLOW_USER}
+      RABBITMQ_AIRFLOW_PASSWORD: ${RABBITMQ_AIRFLOW_PASSWORD}
+      RABBITMQ_VHOST_MAX_CONNECTIONS: ${RABBITMQ_VHOST_MAX_CONNECTIONS}
+      RABBITMQ_VHOST_MAX_QUEUES: ${RABBITMQ_VHOST_MAX_QUEUES}
+      RABBITMQ_CONSUMER_TIMEOUT_MS: ${RABBITMQ_CONSUMER_TIMEOUT_MS}
+    volumes:
+      - ./infrastructure/rabbitmq/init:/init:ro
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  # ------------------------------------------------------------------------------------------
+  # Orquestación (Airflow 3.4.1 + CeleryExecutor)
+  # ------------------------------------------------------------------------------------------
+  airflow-init:
+    <<: *airflow-common
+    restart: "no"
+    entrypoint: ["/usr/bin/dumb-init", "--", "/opt/avanta/airflow-init.sh"]
+    environment:
+      <<: *airflow-env
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+    volumes:
+      - airflow-auth:/opt/airflow/auth
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      rabbitmq-init:
+        condition: service_completed_successfully
+
+  airflow-apiserver:
+    <<: *airflow-common
+    command: ["api-server", "--workers", "${AIRFLOW_API_WORKERS}"]
+    volumes:
+      - ./orchestration/airflow/dags:/opt/airflow/dags:ro
+      - airflow-logs:/opt/airflow/logs
+      - airflow-auth:/opt/airflow/auth     # SimpleAuthManager abre el archivo en modo r+
+    ports:
+      - "127.0.0.1:${AIRFLOW_API_HOST_PORT}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "8", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits: {cpus: "${AIRFLOW_APISERVER_CPUS}", memory: "${AIRFLOW_APISERVER_MEMORY}"}
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: ["scheduler"]
+    environment:
+      <<: *airflow-env
+      AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "8", "http://localhost:8974/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits: {cpus: "${AIRFLOW_SCHEDULER_CPUS}", memory: "${AIRFLOW_SCHEDULER_MEMORY}"}
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: ["dag-processor"]
+    healthcheck:
+      test: ["CMD-SHELL", "airflow jobs check --job-type DagProcessorJob --hostname \"$${HOSTNAME}\""]
+      interval: 60s
+      timeout: 30s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits: {cpus: "${AIRFLOW_DAG_PROCESSOR_CPUS}", memory: "${AIRFLOW_DAG_PROCESSOR_MEMORY}"}
+
+  # ------------------------------------------------------------------------------------------
+  # Workers especializados (misma imagen, distinta cola y parámetros)
+  # Regla: concurrencia × POLARS_MAX_THREADS ≤ CPUs asignadas, para no sobresuscribir la CPU.
+  # ------------------------------------------------------------------------------------------
+  airflow-worker-etl:
+    <<: *airflow-common
+    hostname: worker-etl
+    command:
+      - celery
+      - worker
+      - --queues
+      - etl
+      - --concurrency
+      - "${ETL_WORKER_CONCURRENCY}"
+      - --celery-hostname
+      - etl@%h
+      - --without-gossip
+      - --without-mingle
+    environment:
+      <<: *worker-env
+      APP_SERVICE_NAME: avanta-worker-etl
+      POLARS_MAX_THREADS: ${ETL_WORKER_POLARS_MAX_THREADS}
+    healthcheck:
+      test: ["CMD-SHELL", "celery --app airflow.providers.celery.executors.celery_executor.app inspect ping -d \"etl@$${HOSTNAME}\" --timeout 10"]
+      interval: 60s
+      timeout: 30s
+      retries: 5
+      start_period: 60s
+    stop_grace_period: ${WORKER_STOP_GRACE_PERIOD}
+    deploy:
+      resources:
+        limits: {cpus: "${ETL_WORKER_CPUS}", memory: "${ETL_WORKER_MEMORY}"}
+
+  airflow-worker-documents:
+    <<: *airflow-common
+    hostname: worker-documents
+    command:
+      - celery
+      - worker
+      - --queues
+      - documents
+      - --concurrency
+      - "${DOCUMENTS_WORKER_CONCURRENCY}"
+      - --celery-hostname
+      - documents@%h
+      - --without-gossip
+      - --without-mingle
+    environment:
+      <<: *worker-env
+      APP_SERVICE_NAME: avanta-worker-documents
+      POLARS_MAX_THREADS: ${DOCUMENTS_WORKER_POLARS_MAX_THREADS}
+    healthcheck:
+      test: ["CMD-SHELL", "celery --app airflow.providers.celery.executors.celery_executor.app inspect ping -d \"documents@$${HOSTNAME}\" --timeout 10"]
+      interval: 60s
+      timeout: 30s
+      retries: 5
+      start_period: 60s
+    stop_grace_period: ${WORKER_STOP_GRACE_PERIOD}
+    deploy:
+      resources:
+        limits: {cpus: "${DOCUMENTS_WORKER_CPUS}", memory: "${DOCUMENTS_WORKER_MEMORY}"}
+
+  # ------------------------------------------------------------------------------------------
+  # Observabilidad: logs de servicios → MinIO
+  # ------------------------------------------------------------------------------------------
+  fluent-bit:
+    image: fluent/fluent-bit:5.2.2@sha256:eea52a2acac36efb36a1c19b14adce3b739ac2fe75aaa1a2cb6947a314db4caa
+    restart: unless-stopped
+    networks: [platform]
+    command: ["/fluent-bit/bin/fluent-bit", "-c", "/fluent-bit/etc/avanta/fluent-bit.yaml"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_LOG_SHIPPER_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_LOG_SHIPPER_SECRET_KEY}
+      S3_REGION: ${MINIO_REGION}
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_TOTAL_FILE_SIZE: ${LOG_SHIPPER_TOTAL_FILE_SIZE}
+      S3_UPLOAD_TIMEOUT: ${LOG_SHIPPER_UPLOAD_TIMEOUT}
+      BUFFER_LIMIT_SIZE: ${LOG_SHIPPER_BUFFER_LIMIT}
+    volumes:
+      - ./infrastructure/fluent-bit/fluent-bit.yaml:/fluent-bit/etc/avanta/fluent-bit.yaml:ro
+      - fluent-bit-buffer:/fluent-bit/buffer
+    ports:
+      # El driver de logs de Docker se conecta desde el daemon, no desde la red del proyecto.
+      - "127.0.0.1:${FLUENT_BIT_FORWARD_HOST_PORT}:24224"
+    # Imagen distroless (sin shell): la salud se consulta en :2020/api/v1/health desde la red.
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: {cpus: "${FLUENT_BIT_CPUS}", memory: "${FLUENT_BIT_MEMORY}"}
+
+  # ------------------------------------------------------------------------------------------
+  # Data Serving Layer: solo base técnica (health). No arranca por defecto.
+  #   docker compose --profile serving up -d data-serving
+  # ------------------------------------------------------------------------------------------
+  data-serving:
+    profiles: ["serving"]
+    image: avanta/data-serving:0.2.0
+    build:
+      context: .
+      dockerfile: infrastructure/docker/serving.Dockerfile
+    restart: unless-stopped
+    init: true
+    logging: *logging
+    networks: [platform]
+    environment:
+      TZ: ${TZ}
+      APP_ENV: ${APP_ENV}
+      APP_SERVICE_NAME: avanta-data-serving
+      LOG_LEVEL: ${LOG_LEVEL}
+      LOG_FORMAT: ${LOG_FORMAT}
+      SERVING_API_HOST: 0.0.0.0
+      SERVING_API_PORT: "8000"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      SERVING_DB_NAME: ${ANALYTICS_DB_NAME}
+      SERVING_DB_USER: ${SERVING_DB_USER}
+      SERVING_DB_PASSWORD: ${SERVING_DB_PASSWORD}
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_REGION: ${MINIO_REGION}
+      S3_ACCESS_KEY: ${MINIO_SERVING_ACCESS_KEY}
+      S3_SECRET_KEY: ${MINIO_SERVING_SECRET_KEY}
+    ports:
+      - "127.0.0.1:${SERVING_API_HOST_PORT}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health/ready', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: {cpus: "${SERVING_CPUS}", memory: "${SERVING_MEMORY}"}
+
+networks:
+  platform:
+    name: avanta-net          # red existente de la versión 0.1.0
+    driver: bridge
+
+volumes:
+  # Volúmenes existentes de la versión 0.1.0: se reutilizan tal cual.
+  postgres-data:
+  minio-data:
+  rabbitmq-data:
+  # Nuevos
+  airflow-logs:               # logs locales temporales; se borran solo tras subirlos a MinIO
+  airflow-auth:               # archivo de contraseñas del gestor de autenticación
+  fluent-bit-buffer:          # buffer persistente del recolector de logs
