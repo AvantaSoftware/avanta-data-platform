@@ -28,6 +28,13 @@ serving = [
     "fastapi>=0.165.2,<0.166",
     "uvicorn>=0.55.0,<0.56",
 ]
+# Extraction layer (FastAPI + HTTPX). Same versions already pinned for serving and processing:
+# adds no new packages to the lock. Run it with `python -m avanta_data.extraction`.
+extraction = [
+    "fastapi>=0.165.2,<0.166",
+    "uvicorn>=0.55.0,<0.56",
+    "httpx>=0.28.1,<0.29",
+]
 # avanta_analytics migrations (proposal, subject to validation: ADR-0004).
 migrations = [
     "alembic>=1.20.1,<1.21",
@@ -257,4 +264,5 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
     "infra: requires the Docker Compose services to be running",
+    "live: queries the real external sources (datos.gov.co); skipped unless EXTRACTION_LIVE_TESTS=1",
 ]

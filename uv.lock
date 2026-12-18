@@ -687,6 +687,11 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+extraction = [
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "uvicorn" },
+]
 migrations = [
     { name = "alembic" },
 ]
@@ -716,7 +721,9 @@ dev = [
 requires-dist = [
     { name = "alembic", marker = "extra == 'migrations'", specifier = ">=1.20.1,<1.21" },
     { name = "boto3", specifier = ">=1.43.117,<2" },
+    { name = "fastapi", marker = "extra == 'extraction'", specifier = ">=0.165.2,<0.166" },
     { name = "fastapi", marker = "extra == 'serving'", specifier = ">=0.165.2,<0.166" },
+    { name = "httpx", marker = "extra == 'extraction'", specifier = ">=0.28.1,<0.29" },
     { name = "httpx", marker = "extra == 'processing'", specifier = ">=0.28.1,<0.29" },
     { name = "polars", marker = "extra == 'processing'", specifier = ">=2.2.0,<3" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.9,<3.4" },
@@ -724,9 +731,10 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.16.4,<3" },
     { name = "sqlalchemy", specifier = ">=2.0.59,<2.1" },
     { name = "structlog", specifier = ">=26.1.0,<27" },
+    { name = "uvicorn", marker = "extra == 'extraction'", specifier = ">=0.55.0,<0.56" },
     { name = "uvicorn", marker = "extra == 'serving'", specifier = ">=0.55.0,<0.56" },
 ]
-provides-extras = ["processing", "serving", "migrations"]
+provides-extras = ["processing", "serving", "extraction", "migrations"]
 
 [package.metadata.requires-dev]
 airflow = [
