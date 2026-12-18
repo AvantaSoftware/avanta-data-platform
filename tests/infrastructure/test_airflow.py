@@ -1,8 +1,8 @@
-"""Airflow: salud de componentes, autenticación de la API y prueba extremo a extremo de
-CeleryExecutor (RabbitMQ -> worker por cola) con logs remotos en el almacenamiento de objetos.
+"""Airflow: component health, API authentication and an end-to-end test of the
+CeleryExecutor (RabbitMQ -> one worker per queue) with remote logs in the object storage.
 
-La prueba extremo a extremo dispara el DAG no productivo `infra_smoke_celery_queues`
-y lo deja pausado al terminar.
+The end-to-end test triggers the non-production DAG `infra_smoke_celery_queues` and leaves it
+paused when it finishes.
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ def test_celery_routes_tasks_to_each_worker_and_ships_logs(api, s3_root):
             if state in ("success", "failed"):
                 break
             time.sleep(3)
-        assert state == "success", f"estado final del DAG run: {state}"
+        assert state == "success", f"final DAG run state: {state}"
     finally:
         api.patch(f"/dags/{SMOKE_DAG}", json={"is_paused": True})
 
@@ -95,7 +95,7 @@ def test_celery_routes_tasks_to_each_worker_and_ships_logs(api, s3_root):
     assert tasks["on_documents_queue"]["queue"] == "documents"
     assert tasks["on_documents_queue"]["hostname"].startswith("worker-documents")
 
-    # Logs remotos: un archivo por tarea en logs/airflow/dag_id=.../run_id=.../
+    # Remote logs: one file per task in logs/airflow/dag_id=.../run_id=.../
     prefix = f"airflow/dag_id={SMOKE_DAG}/run_id={run_id}/"
     deadline = time.monotonic() + 60
     keys: list[str] = []

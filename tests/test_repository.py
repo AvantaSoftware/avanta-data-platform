@@ -1,4 +1,4 @@
-"""Comprobaciones estáticas del repositorio (no requieren el stack en marcha)."""
+"""Static repository checks (they do not need the running stack)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from conftest import read_env_file  # noqa: E402
 EXCLUDED_DIRS = {".venv", ".git", "backups", "__pycache__", ".pytest_cache", "node_modules"}
 EXCLUDED_FILES = {".env", ".env.bak"}
 
-# Tecnologías excluidas expresamente en la fase cero.
+# Technologies explicitly excluded in phase zero.
 FORBIDDEN_PACKAGES = {
     "pandas", "dask", "ruff", "pyarrow", "langchain", "langchain-core", "openai", "anthropic",
     "transformers", "torch", "tensorflow", "scikit-learn", "sentence-transformers",
@@ -37,7 +37,7 @@ def _repository_files() -> list[Path]:
 def test_no_secret_from_env_is_committed_to_files():
     env_path = ROOT / ".env"
     if not env_path.exists():
-        pytest.skip("sin .env local")
+        pytest.skip("no local .env")
     secrets = {
         value
         for key, value in read_env_file(env_path).items()
@@ -50,7 +50,7 @@ def test_no_secret_from_env_is_committed_to_files():
         except (UnicodeDecodeError, OSError):
             continue
         leaks.extend(str(path.relative_to(ROOT)) for s in secrets if s in text)
-    assert not leaks, f"secretos de .env presentes en: {sorted(set(leaks))}"
+    assert not leaks, f".env secrets found in: {sorted(set(leaks))}"
 
 
 def test_forbidden_packages_are_not_locked():
@@ -69,9 +69,9 @@ def test_compose_images_are_pinned_by_digest():
     compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
     images = re.findall(r"^\s+image:\s*(\S+)", compose, flags=re.MULTILINE)
     external = [i for i in images if not i.startswith("avanta/")]
-    assert external, "no se encontraron imágenes"
+    assert external, "no images found"
     for image in external:
-        assert ":latest" not in image and "@sha256:" in image, f"imagen sin digest: {image}"
+        assert ":latest" not in image and "@sha256:" in image, f"image without digest: {image}"
 
 
 def test_dockerfile_base_images_are_pinned_by_digest():

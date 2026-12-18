@@ -1,9 +1,8 @@
-"""Cliente S3 (boto3) para MinIO.
+"""S3 client (boto3) for MinIO.
 
-Configuración común: direccionamiento por ruta (MinIO no usa subdominios por bucket),
-reintentos estándar con límite y cálculo de suma de verificación en cada escritura, que MinIO
-valida antes de aceptar el objeto. No contiene lógica de escritura de datasets: eso llega con
-el pipeline.
+Shared configuration: path-style addressing (MinIO does not use per-bucket subdomains), bounded
+standard retries and a checksum computed on every write, which MinIO validates before accepting
+the object. It contains no dataset-writing logic: that arrives with the pipeline.
 """
 
 import boto3

@@ -1,7 +1,7 @@
-"""Data Serving (perfil `serving`): salud y verificación de identidad de solo lectura.
+"""Data Serving (`serving` profile): health and read-only identity check.
 
-Requiere `docker compose --profile serving up -d data-serving`; si el servicio no
-está levantado, la prueba se omite (no se da por superada).
+Requires `docker compose --profile serving up -d data-serving`; if the service is not running,
+the test is skipped (it is not reported as passed).
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ def serving_url(env) -> str:
     try:
         httpx.get(f"{url}/health", timeout=3)
     except httpx.TransportError:
-        pytest.skip("data-serving no está en ejecución (perfil serving)")
+        pytest.skip("data-serving is not running (serving profile)")
     return url
 
 
@@ -34,5 +34,5 @@ def test_readiness_verifies_read_only_identity(serving_url):
 
 
 def test_no_business_endpoints_exposed(serving_url):
-    # Fase cero: sólo endpoints de salud; la documentación interactiva sólo en desarrollo.
+    # Phase zero: health endpoints only; interactive documentation only in development.
     assert httpx.get(f"{serving_url}/api", timeout=5).status_code == 404

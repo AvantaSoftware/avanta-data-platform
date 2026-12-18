@@ -1,23 +1,22 @@
-"""Configuración centralizada de la plataforma (Pydantic Settings).
+"""Centralised platform configuration (Pydantic Settings).
 
-Responsabilidad única: declarar los parámetros, leerlos del entorno y validar tipos y formatos.
-Las comprobaciones contra la infraestructura real (p. ej. que una conexión apunte a la base y al
-rol correctos) viven en `avanta_data.storage.postgres.checks`, no aquí.
+Single responsibility: declare the parameters, read them from the environment and validate types
+and formats. Checks against the real infrastructure (e.g. that a connection points to the right
+database and role) live in `avanta_data.storage.postgres.checks`, not here.
 
-De dónde salen los valores:
-- Siempre: variables de entorno del proceso (Compose, el orquestador o el gestor de secretos).
-- Solo si se pide explícitamente: un archivo dotenv, vía `get_settings(env_file=...)`.
-  No hay lectura implícita de `.env`: su presencia no debe cambiar el comportamiento.
+Where values come from:
+- Always: the process environment variables (Compose, the orchestrator or the secrets manager).
+- Only when explicitly requested: a dotenv file, through `get_settings(env_file=...)`.
+  `.env` is never read implicitly: its presence must not change behaviour.
 
-Los valores de despliegue (hosts, puertos, nombres, credenciales) NO tienen valor por defecto:
-su única fuente es el entorno (`.env` en local, documentado en `.env.example`). Solo los ajustes
-de comportamiento tienen valor por defecto.
+Deployment values (hosts, ports, names, credentials) have NO default: their only source is the
+environment (`.env` locally, documented in `.env.example`). Only behaviour settings have defaults.
 
-Cada contenedor recibe únicamente las credenciales que usa: los workers reciben las de
-procesamiento (ANALYTICS_DB_*, S3_* de procesamiento) y Data Serving las de solo lectura
-(SERVING_DB_*, S3_* de lectura). La base del backend (avanta_core) no aparece a propósito.
+Each container receives only the credentials it uses: the workers get the processing ones
+(ANALYTICS_DB_*, processing S3_*) and Data Serving the read-only ones (SERVING_DB_*, read-only
+S3_*). The backend database (avanta_core) is deliberately absent.
 
-Origen: `avanta_data.core.settings` de la versión 0.1.0, conservado y ampliado.
+Origin: `avanta_data.core.settings` from version 0.1.0, kept and extended.
 """
 
 from functools import cached_property, lru_cache
@@ -44,7 +43,7 @@ class LoggingSettings(BaseSettings):
 
 
 class DatabaseSettings(BaseSettings):
-    """Conexión a una base lógica de la instancia PostgreSQL compartida."""
+    """Connection to one logical database of the shared PostgreSQL instance."""
 
     host: str = Field(validation_alias="POSTGRES_HOST", min_length=1)
     port: int = Field(validation_alias="POSTGRES_PORT", gt=0, lt=65536)
@@ -67,19 +66,19 @@ class DatabaseSettings(BaseSettings):
 
 
 class AnalyticsDatabaseSettings(DatabaseSettings):
-    """avanta_analytics con el rol de procesamiento (propietario de la base)."""
+    """avanta_analytics with the processing role (owner of the database)."""
 
     model_config = SettingsConfigDict(env_prefix="ANALYTICS_DB_", extra="ignore")
 
 
 class ServingDatabaseSettings(DatabaseSettings):
-    """avanta_analytics con el rol de solo lectura de la Data Serving API."""
+    """avanta_analytics with the read-only role of the Data Serving API."""
 
     model_config = SettingsConfigDict(env_prefix="SERVING_DB_", extra="ignore")
 
 
 class ObjectStorageSettings(BaseSettings):
-    """Acceso S3 a MinIO con la cuenta de servicio del contenedor (nunca la cuenta root)."""
+    """S3 access to MinIO with the service account of the container (never the root account)."""
 
     model_config = SettingsConfigDict(env_prefix="S3_", extra="ignore")
 
@@ -87,7 +86,7 @@ class ObjectStorageSettings(BaseSettings):
     access_key: str = Field(min_length=1)
     secret_key: SecretStr
     region: str = "us-east-1"
-    # Algoritmo de suma de verificación que el cliente calcula y MinIO valida en cada escritura.
+    # Checksum algorithm the client computes and MinIO validates on every write.
     checksum_algorithm: Literal["SHA256", "CRC32", "CRC32C"] = "SHA256"
     connect_timeout_s: int = Field(default=5, gt=0)
     read_timeout_s: int = Field(default=60, gt=0)
@@ -102,8 +101,8 @@ class ServingAPISettings(BaseSettings):
 
 
 class Settings:
-    """Punto único de acceso. Cada grupo se valida la primera vez que se usa, así un servicio
-    solo necesita las variables de los grupos que realmente consume."""
+    """Single access point. Each group is validated the first time it is used, so a service only
+    needs the variables of the groups it actually consumes."""
 
     def __init__(self, env_file: Path | None = None) -> None:
         self._env_file = env_file

@@ -1,9 +1,9 @@
-"""Transferencia de logs de servicios: Docker (fluentd) -> Fluent Bit -> logs/services/.
+"""Service log shipping: Docker (fluentd) -> Fluent Bit -> logs/services/.
 
-Variables opcionales:
-    AVANTA_TEST_OUTAGE_WINDOW  "2026-12-16T22:53:06Z/2026-12-16T22:53:18Z": ventana en la que
-        el almacenamiento estuvo detenido. Comprueba que los registros producidos durante el
-        corte se entregaron después (búfer en disco de Fluent Bit).
+Optional variables:
+    AVANTA_TEST_OUTAGE_WINDOW  "2026-12-16T22:53:06Z/2026-12-16T22:53:18Z": window during which
+        the storage was stopped. Checks that the records produced during the outage were
+        delivered afterwards (Fluent Bit on-disk buffer).
 """
 
 from __future__ import annotations
@@ -41,13 +41,13 @@ def _records(s3_root, key: str) -> list[dict]:
 def test_core_services_ship_logs(s3_root):
     containers = {o["Key"].split("/")[1] for o in _service_objects(s3_root)}
     missing = [c for c in CORE_CONTAINERS if c not in containers]
-    assert not missing, f"sin logs en logs/services/: {missing}"
+    assert not missing, f"no logs in logs/services/: {missing}"
 
 
 def test_logs_are_recent_and_structured(s3_root):
     objects = _service_objects(s3_root)
     newest = max(objects, key=lambda o: o["LastModified"])
-    # upload_timeout (5 min por defecto) + margen.
+    # upload_timeout (5 min by default) + margin.
     assert datetime.now(UTC) - newest["LastModified"] < timedelta(minutes=15), newest["LastModified"]
     assert newest["Key"].endswith(".jsonl.gz")
     record = _records(s3_root, newest["Key"])[0]
@@ -57,7 +57,7 @@ def test_logs_are_recent_and_structured(s3_root):
 def test_logs_survive_storage_outage(s3_root, env):
     window = env.get("AVANTA_TEST_OUTAGE_WINDOW")
     if not window:
-        pytest.skip("defina AVANTA_TEST_OUTAGE_WINDOW=inicio/fin (UTC) tras detener el almacenamiento")
+        pytest.skip("set AVANTA_TEST_OUTAGE_WINDOW=start/end (UTC) after stopping the storage")
     start, end = window.split("/")
     delivered_after: list[str] = []
     for obj in _service_objects(s3_root):
@@ -66,4 +66,4 @@ def test_logs_survive_storage_outage(s3_root, env):
         for record in _records(s3_root, obj["Key"]):
             if start <= record["date"][:19] + "Z" <= end:
                 delivered_after.append(record["container_name"])
-    assert delivered_after, "no se entregaron registros producidos durante el corte"
+    assert delivered_after, "records produced during the outage were not delivered"

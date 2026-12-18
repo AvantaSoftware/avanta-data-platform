@@ -1,14 +1,14 @@
-"""Inventario determinista (solo lectura) del almacenamiento de objetos.
+"""Deterministic (read-only) inventory of the object storage.
 
-Sirve para comparar el estado antes y después de un cambio de almacenamiento
-(p. ej. migración MinIO -> SILO o un rollback): buckets, versionado, Object Lock
-y cada versión de objeto con su tamaño y SHA-256 del contenido.
+Used to compare the state before and after a storage change (e.g. the MinIO -> SILO migration
+or a rollback): buckets, versioning, Object Lock and every object version with its size and the
+SHA-256 of its content.
 
-Uso:
-    uv run python scripts/s3_inventory.py --endpoint http://127.0.0.1:9000 > inventario.txt
+Usage:
+    uv run python scripts/s3_inventory.py --endpoint http://127.0.0.1:9000 > inventory.txt
 
-Las credenciales se leen de MINIO_ROOT_USER / MINIO_ROOT_PASSWORD (entorno o
-.env); nunca se imprimen.
+Credentials are read from MINIO_ROOT_USER / MINIO_ROOT_PASSWORD (environment or .env); they are
+never printed.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def _read_env_file(path: Path) -> dict[str, str]:
         if value[:1] in {'"', "'"} and value.count(value[0]) >= 2:
             value = value[1 : value.index(value[0], 1)]
         else:
-            # Igual que Docker Compose: en valores sin comillas, " #" inicia un comentario.
+            # Same as Docker Compose: in unquoted values, " #" starts a comment.
             value = value.split(" #", 1)[0].split("\t#", 1)[0].strip()
         values[key.strip()] = value
     return values

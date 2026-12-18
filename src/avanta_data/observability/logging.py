@@ -1,18 +1,18 @@
-"""Logging estructurado (JSON, una línea por evento) para los procesos de la plataforma.
+"""Structured logging (JSON, one line per event) for the platform processes.
 
-Campos de cada evento:
-    timestamp       ISO 8601 en UTC
-    level           severidad
-    service         identificador del servicio (APP_SERVICE_NAME)
-    run_id          identificador de la ejecución (p. ej. el run_id de Airflow), si existe
-    correlation_id  identificador de correlación entre servicios, si existe
-    message         texto del evento
-    ...             contexto técnico adicional como pares clave-valor
-    exception       traza del error, cuando lo hay
+Fields of every event:
+    timestamp       ISO 8601 in UTC
+    level           severity
+    service         service identifier (APP_SERVICE_NAME)
+    run_id          execution identifier (e.g. the Airflow run_id), when present
+    correlation_id  cross-service correlation identifier, when present
+    message         event text
+    ...             additional technical context as key-value pairs
+    exception       error traceback, when there is one
 
-Los procesos escriben en stdout. El transporte a MinIO no ocurre aquí: lo hace el recolector de
-logs (Fluent Bit) en lotes comprimidos con buffer en disco, o el manejador remoto de Airflow
-para los logs de tareas. Así no se hace una petición a MinIO por cada línea.
+Processes write to stdout. Shipping to MinIO does not happen here: the log collector (Fluent Bit)
+does it in compressed batches with an on-disk buffer, or the Airflow remote handler does it for
+task logs. That way there is no MinIO request per line.
 """
 
 import logging
@@ -31,8 +31,8 @@ _SHARED_PROCESSORS: list[structlog.typing.Processor] = [
 
 
 def configure_logging(*, service: str, level: str = "INFO", fmt: str = "json") -> None:
-    """Configura structlog y redirige el logging estándar (uvicorn, SQLAlchemy, boto) al mismo
-    formato. Idempotente: se puede llamar más de una vez."""
+    """Configure structlog and route standard logging (uvicorn, SQLAlchemy, boto) to the same
+    format. Idempotent: it can be called more than once."""
     renderer: structlog.typing.Processor = (
         structlog.processors.JSONRenderer() if fmt == "json" else structlog.dev.ConsoleRenderer()
     )
@@ -51,7 +51,7 @@ def configure_logging(*, service: str, level: str = "INFO", fmt: str = "json") -
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
             structlog.processors.EventRenamer("message"),
-            # Trazas como estructura, SIN variables locales: podrían contener credenciales.
+            # Tracebacks as structure, WITHOUT local variables: they could contain credentials.
             structlog.processors.ExceptionRenderer(
                 structlog.tracebacks.ExceptionDictTransformer(show_locals=False)
             ),
@@ -68,7 +68,7 @@ def configure_logging(*, service: str, level: str = "INFO", fmt: str = "json") -
 
 @contextmanager
 def log_context(*, run_id: str | None = None, correlation_id: str | None = None, **context: object) -> Iterator[None]:
-    """Agrega run_id, correlation_id y contexto a todos los eventos emitidos dentro del bloque."""
+    """Add run_id, correlation_id and context to every event emitted inside the block."""
     values = {k: v for k, v in {"run_id": run_id, "correlation_id": correlation_id, **context}.items() if v is not None}
     with structlog.contextvars.bound_contextvars(**values):
         yield

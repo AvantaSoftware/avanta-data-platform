@@ -1,11 +1,11 @@
-"""Verificaciones de identidad y aislamiento sobre una conexión PostgreSQL.
+"""Identity and isolation checks on a PostgreSQL connection.
 
-Separadas de Settings: Settings valida el formato de la configuración; estas funciones
-comprueban, contra el servidor real, que esa configuración apunta a donde debe y con los
-privilegios esperados.
+Kept apart from Settings: Settings validates the format of the configuration; these functions
+check, against the real server, that the configuration points where it should and with the
+expected privileges.
 
-Origen: `avanta_data.persistence.checks` de la versión 0.1.0, generalizado para el rol de
-procesamiento y el de solo lectura.
+Origin: `avanta_data.persistence.checks` from version 0.1.0, generalised for the processing and
+the read-only roles.
 """
 
 from sqlalchemy import Engine, text
@@ -27,7 +27,7 @@ _IDENTITY_SQL = text(
     """
 )
 
-# Privilegios de escritura sobre cualquier tabla o esquema de la base actual.
+# Write privileges on any table or schema of the current database.
 _WRITE_PRIVILEGES_SQL = text(
     """
     select
@@ -49,14 +49,14 @@ _WRITE_PRIVILEGES_SQL = text(
 
 
 class DatabaseCheckError(RuntimeError):
-    """La conexión funciona, pero no apunta a la base o al rol esperados."""
+    """The connection works, but it does not point to the expected database or role."""
 
 
 def verify_database_identity(engine: Engine, expected: DatabaseSettings, *, read_only: bool) -> None:
-    """Comprueba base, rol, que el rol no es superusuario ni puede conectarse a bases ajenas
-    y, si `read_only`, que no puede escribir ni crear objetos.
+    """Check the database and role, that the role is not a superuser and cannot connect to other
+    databases and, if `read_only`, that it cannot write or create objects.
 
-    Lanza DatabaseCheckError si no se cumple; los errores de conexión se propagan tal cual.
+    Raises DatabaseCheckError when a check fails; connection errors propagate unchanged.
     """
     with engine.connect() as conn:
         database, user, is_superuser, other_dbs = conn.execute(_IDENTITY_SQL).one()
@@ -64,17 +64,17 @@ def verify_database_identity(engine: Engine, expected: DatabaseSettings, *, read
             session_read_only, can_write, can_create = conn.execute(_WRITE_PRIVILEGES_SQL).one()
 
     if database != expected.name:
-        raise DatabaseCheckError(f"conectado a {database!r}, se esperaba {expected.name!r}")
+        raise DatabaseCheckError(f"connected to {database!r}, expected {expected.name!r}")
     if user != expected.user:
-        raise DatabaseCheckError(f"conectado como {user!r}, se esperaba {expected.user!r}")
+        raise DatabaseCheckError(f"connected as {user!r}, expected {expected.user!r}")
     if is_superuser:
-        raise DatabaseCheckError(f"el rol {user!r} es superusuario")
+        raise DatabaseCheckError(f"role {user!r} is a superuser")
     if other_dbs:
-        raise DatabaseCheckError(f"el rol {user!r} puede conectarse a otras bases: {other_dbs}")
+        raise DatabaseCheckError(f"role {user!r} can connect to other databases: {other_dbs}")
     if read_only:
         if not session_read_only:
-            raise DatabaseCheckError(f"el rol {user!r} no tiene default_transaction_read_only")
+            raise DatabaseCheckError(f"role {user!r} lacks default_transaction_read_only")
         if can_write:
-            raise DatabaseCheckError(f"el rol {user!r} tiene privilegios de escritura")
+            raise DatabaseCheckError(f"role {user!r} has write privileges")
         if can_create:
-            raise DatabaseCheckError(f"el rol {user!r} puede crear objetos en algún esquema")
+            raise DatabaseCheckError(f"role {user!r} can create objects in some schema")

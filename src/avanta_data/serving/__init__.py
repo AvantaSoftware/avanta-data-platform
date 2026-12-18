@@ -1,1 +1,1 @@
-"""Data Serving Layer (FastAPI). Solo base técnica en esta fase."""
+"""Data Serving Layer (FastAPI). Technical foundation only at this stage."""

@@ -1,22 +1,22 @@
 # =============================================================================================
-# Avanta · Data Engineering Platform · entorno local (Docker Compose)
+# Avanta · Data Engineering Platform · local environment (Docker Compose)
 #
-#   Persistencia   postgres (avanta_analytics · avanta_core · airflow_metadata), minio
-#   Mensajería     rabbitmq (broker de CeleryExecutor)
-#   Orquestación   airflow-apiserver, airflow-scheduler, airflow-dag-processor
-#   Procesamiento  airflow-worker-etl (cola etl), airflow-worker-documents (cola documents)
-#   Observabilidad fluent-bit (logs de servicios → MinIO)
-#   Inicialización postgres-init, minio-init, rabbitmq-init, airflow-init (idempotentes)
-#   Data Serving   data-serving (perfil "serving": no arranca por defecto)
+#   Persistence     postgres (avanta_analytics · avanta_core · airflow_metadata), minio
+#   Messaging       rabbitmq (CeleryExecutor broker)
+#   Orchestration   airflow-apiserver, airflow-scheduler, airflow-dag-processor
+#   Processing      airflow-worker-etl (etl queue), airflow-worker-documents (documents queue)
+#   Observability   fluent-bit (service logs → MinIO)
+#   Initialisation  postgres-init, minio-init, rabbitmq-init, airflow-init (idempotent)
+#   Data Serving    data-serving ("serving" profile: not started by default)
 #
-# El nombre de proyecto "avanta" se conserva: reutiliza los volúmenes existentes
-# (avanta_postgres-data, avanta_minio-data, avanta_rabbitmq-data) sin moverlos ni borrarlos.
-# Todos los puertos se publican solo en 127.0.0.1. Configuración: .env (ver .env.example).
+# The "avanta" project name is kept: it reuses the existing volumes
+# (avanta_postgres-data, avanta_minio-data, avanta_rabbitmq-data) without moving or deleting them.
+# Every port is published on 127.0.0.1 only. Configuration: .env (see .env.example).
 # =============================================================================================
 name: avanta
 
 x-logging: &logging
-  # Envío asíncrono al recolector: si fluent-bit no está disponible, el servicio no se bloquea.
+  # Asynchronous delivery to the collector: if fluent-bit is unavailable, the service does not block.
   driver: fluentd
   options:
     fluentd-address: "127.0.0.1:${FLUENT_BIT_FORWARD_HOST_PORT:-24224}"
@@ -32,7 +32,7 @@ x-airflow-common: &airflow-common
     context: .
     dockerfile: infrastructure/docker/airflow.Dockerfile
   restart: unless-stopped
-  init: false               # la imagen oficial ya usa dumb-init como PID 1
+  init: false               # the official image already uses dumb-init as PID 1
   logging: *logging
   networks: [platform]
   volumes:
@@ -41,7 +41,7 @@ x-airflow-common: &airflow-common
   environment: &airflow-env
     TZ: ${TZ}
     AIRFLOW_UID: "50000"
-    # --- Núcleo y ejecutor
+    # --- Core and executor
     AIRFLOW__CORE__EXECUTOR: CeleryExecutor
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     AIRFLOW__CORE__DEFAULT_TIMEZONE: ${TZ}
@@ -52,25 +52,25 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
     AIRFLOW__CORE__TEST_CONNECTION: Disabled
     AIRFLOW__OPERATORS__DEFAULT_QUEUE: ${AIRFLOW_DEFAULT_QUEUE}
-    # --- Metadatos (airflow_metadata) y Celery (RabbitMQ + result backend en PostgreSQL)
+    # --- Metadata (airflow_metadata) and Celery (RabbitMQ + result backend in PostgreSQL)
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres:5432/${AIRFLOW_DB_NAME}
     AIRFLOW__DATABASE__SQL_ALCHEMY_POOL_SIZE: "5"
     AIRFLOW__CELERY__BROKER_URL: amqp://${RABBITMQ_AIRFLOW_USER}:${RABBITMQ_AIRFLOW_PASSWORD}@rabbitmq:5672/${RABBITMQ_VHOST}
     AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres:5432/${AIRFLOW_DB_NAME}
     AIRFLOW__CELERY__WORKER_PREFETCH_MULTIPLIER: "1"
     AIRFLOW__CELERY__OPERATION_TIMEOUT: "10"
-    # Canal de control y eventos con colas exclusivas (RabbitMQ 4.x): ver avanta_data/workers/celery_config.py
+    # Control channel and events with exclusive queues (RabbitMQ 4.x): see avanta_data/workers/celery_config.py
     AIRFLOW__CELERY__CELERY_CONFIG_OPTIONS: avanta_data.workers.celery_config.CELERY_CONFIG
-    # Solo informativo con RabbitMQ (aplica a Redis/SQS); se alinea con el consumer-timeout del broker.
+    # Informational only with RabbitMQ (applies to Redis/SQS); aligned with the broker consumer-timeout.
     AIRFLOW__CELERY_BROKER_TRANSPORT_OPTIONS__VISIBILITY_TIMEOUT: "36000"
-    # --- API server y autenticación
+    # --- API server and authentication
     AIRFLOW__API__SECRET_KEY: ${AIRFLOW_API_SECRET_KEY}
     AIRFLOW__API__EXPOSE_CONFIG: "false"
     AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
     AIRFLOW__CORE__AUTH_MANAGER: airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager
     AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: ${AIRFLOW_ADMIN_USER}:admin
     AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/auth/passwords.json
-    # --- Logs de tareas en MinIO (bucket logs, prefijo airflow/), cuenta exclusiva de logs
+    # --- Task logs in MinIO (logs bucket, airflow/ prefix), dedicated logs account
     AIRFLOW__LOGGING__REMOTE_LOGGING: "true"
     AIRFLOW__LOGGING__REMOTE_BASE_LOG_FOLDER: s3://logs/airflow
     AIRFLOW__LOGGING__REMOTE_LOG_CONN_ID: avanta_minio_logs
@@ -86,10 +86,10 @@ x-airflow-common: &airflow-common
     rabbitmq:
       condition: service_healthy
 
-# Variables de los workers: además de Airflow, credenciales de procesamiento (solo workers).
+# Worker variables: besides Airflow, the processing credentials (workers only).
 x-worker-env: &worker-env
   <<: *airflow-env
-  DUMB_INIT_SETSID: "0"     # SIGTERM solo al proceso principal: apagado ordenado de Celery
+  DUMB_INIT_SETSID: "0"     # SIGTERM to the main process only: graceful Celery shutdown
   APP_ENV: ${APP_ENV}
   LOG_LEVEL: ${LOG_LEVEL}
   LOG_FORMAT: ${LOG_FORMAT}
@@ -106,10 +106,10 @@ x-worker-env: &worker-env
 
 services:
   # ------------------------------------------------------------------------------------------
-  # Persistencia
+  # Persistence
   # ------------------------------------------------------------------------------------------
   postgres:
-    image: postgres:17.12-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428   # misma versión mayor que el volumen existente (17)
+    image: postgres:17.12-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428   # same major version as the existing volume (17)
     restart: unless-stopped
     logging: *logging
     networks: [platform]
@@ -176,9 +176,9 @@ services:
         condition: service_healthy
 
   minio:
-    # PGSTY SILO: continuación mantenida de pgsty/minio (renombrado el 2026-08-06). Mismo formato de
-    # datos (.minio.sys), mismas variables MINIO_* y API S3 (ADR-0006, ADR-0011). El servicio conserva
-    # el nombre "minio" para no cambiar el volumen ni los endpoints de los demás servicios.
+    # PGSTY SILO: maintained continuation of pgsty/minio (renamed on 2026-08-06). Same data format
+    # (.minio.sys), same MINIO_* variables and S3 API (ADR-0006, ADR-0011). The service keeps the
+    # "minio" name so the volume and the other services' endpoints do not change.
     image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
     restart: unless-stopped
     logging: *logging
@@ -196,7 +196,7 @@ services:
       - "127.0.0.1:${MINIO_API_HOST_PORT}:9000"
       - "127.0.0.1:${MINIO_CONSOLE_HOST_PORT}:9001"
     healthcheck:
-      test: ["CMD", "silo", "healthcheck", "ready"]   # sonda nativa de SILO (lectura/escritura lista)
+      test: ["CMD", "silo", "healthcheck", "ready"]   # native SILO probe (ready for read/write)
       interval: 10s
       timeout: 5s
       retries: 10
@@ -233,11 +233,11 @@ services:
         condition: service_healthy
 
   # ------------------------------------------------------------------------------------------
-  # Mensajería
+  # Messaging
   # ------------------------------------------------------------------------------------------
   rabbitmq:
     image: rabbitmq:4.4.2-management-alpine@sha256:edcee80e7b2a6c010fcd8b243e3b70b92fa1f2785abcaac73d54cee3f2028d3b
-    hostname: rabbitmq                  # el nombre del nodo (rabbit@rabbitmq) debe coincidir con el volumen
+    hostname: rabbitmq                  # the node name (rabbit@rabbitmq) must match the volume
     restart: unless-stopped
     logging: *logging
     networks: [platform]
@@ -287,7 +287,7 @@ services:
         condition: service_healthy
 
   # ------------------------------------------------------------------------------------------
-  # Orquestación (Airflow 3.4.1 + CeleryExecutor)
+  # Orchestration (Airflow 3.4.1 + CeleryExecutor)
   # ------------------------------------------------------------------------------------------
   airflow-init:
     <<: *airflow-common
@@ -313,7 +313,7 @@ services:
     volumes:
       - ./orchestration/airflow/dags:/opt/airflow/dags:ro
       - airflow-logs:/opt/airflow/logs
-      - airflow-auth:/opt/airflow/auth     # SimpleAuthManager abre el archivo en modo r+
+      - airflow-auth:/opt/airflow/auth     # SimpleAuthManager opens the file in r+ mode
     ports:
       - "127.0.0.1:${AIRFLOW_API_HOST_PORT}:8080"
     healthcheck:
@@ -356,8 +356,8 @@ services:
         limits: {cpus: "${AIRFLOW_DAG_PROCESSOR_CPUS}", memory: "${AIRFLOW_DAG_PROCESSOR_MEMORY}"}
 
   # ------------------------------------------------------------------------------------------
-  # Workers especializados (misma imagen, distinta cola y parámetros)
-  # Regla: concurrencia × POLARS_MAX_THREADS ≤ CPUs asignadas, para no sobresuscribir la CPU.
+  # Specialised workers (same image, different queue and parameters)
+  # Rule: concurrency × POLARS_MAX_THREADS ≤ assigned CPUs, so the CPU is not oversubscribed.
   # ------------------------------------------------------------------------------------------
   airflow-worker-etl:
     <<: *airflow-common
@@ -418,7 +418,7 @@ services:
         limits: {cpus: "${DOCUMENTS_WORKER_CPUS}", memory: "${DOCUMENTS_WORKER_MEMORY}"}
 
   # ------------------------------------------------------------------------------------------
-  # Observabilidad: logs de servicios → MinIO
+  # Observability: service logs → MinIO
   # ------------------------------------------------------------------------------------------
   fluent-bit:
     image: fluent/fluent-bit:5.2.2@sha256:eea52a2acac36efb36a1c19b14adce3b739ac2fe75aaa1a2cb6947a314db4caa
@@ -437,9 +437,9 @@ services:
       - ./infrastructure/fluent-bit/fluent-bit.yaml:/fluent-bit/etc/avanta/fluent-bit.yaml:ro
       - fluent-bit-buffer:/fluent-bit/buffer
     ports:
-      # El driver de logs de Docker se conecta desde el daemon, no desde la red del proyecto.
+      # The Docker log driver connects from the daemon, not from the project network.
       - "127.0.0.1:${FLUENT_BIT_FORWARD_HOST_PORT}:24224"
-    # Imagen distroless (sin shell): la salud se consulta en :2020/api/v1/health desde la red.
+    # Distroless image (no shell): health is queried at :2020/api/v1/health from the network.
     logging:
       driver: json-file
       options: {max-size: 10m, max-file: "3"}
@@ -449,7 +449,7 @@ services:
         limits: {cpus: "${FLUENT_BIT_CPUS}", memory: "${FLUENT_BIT_MEMORY}"}
 
   # ------------------------------------------------------------------------------------------
-  # Data Serving Layer: solo base técnica (health). No arranca por defecto.
+  # Data Serving Layer: technical foundation only (health). Not started by default.
   #   docker compose --profile serving up -d data-serving
   # ------------------------------------------------------------------------------------------
   data-serving:
@@ -496,15 +496,15 @@ services:
 
 networks:
   platform:
-    name: avanta-net          # red existente de la versión 0.1.0
+    name: avanta-net          # existing network from version 0.1.0
     driver: bridge
 
 volumes:
-  # Volúmenes existentes de la versión 0.1.0: se reutilizan tal cual.
+  # Existing volumes from version 0.1.0: reused as they are.
   postgres-data:
   minio-data:
   rabbitmq-data:
-  # Nuevos
-  airflow-logs:               # logs locales temporales; se borran solo tras subirlos a MinIO
-  airflow-auth:               # archivo de contraseñas del gestor de autenticación
-  fluent-bit-buffer:          # buffer persistente del recolector de logs
+  # New
+  airflow-logs:               # temporary local logs; deleted only after they are uploaded to MinIO
+  airflow-auth:               # password file of the auth manager
+  fluent-bit-buffer:          # persistent buffer of the log collector

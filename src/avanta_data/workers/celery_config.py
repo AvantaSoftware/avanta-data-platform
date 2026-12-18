@@ -1,15 +1,15 @@
-"""Configuración de Celery para CeleryExecutor (Airflow), compatible con RabbitMQ 4.x.
+"""Celery configuration for the CeleryExecutor (Airflow), compatible with RabbitMQ 4.x.
 
-Se activa con `[celery] celery_config_options = avanta_data.workers.celery_config.CELERY_CONFIG`.
-No crea una aplicación Celery propia: extiende la configuración por defecto del proveedor de
-Airflow, que sigue siendo quien administra la ejecución distribuida.
+Enabled with `[celery] celery_config_options = avanta_data.workers.celery_config.CELERY_CONFIG`.
+It does not create a Celery application of its own: it extends the default configuration of the
+Airflow provider, which still manages distributed execution.
 
-Por qué: RabbitMQ 4.x rechaza las colas transitorias no exclusivas (feature
-`transient_nonexcl_queues`, obsoleta). Celery las usa por defecto para el canal de control
-(pidbox: ping, inspect) y para eventos. Declararlas como exclusivas mantiene el mismo
-comportamiento (se eliminan con la conexión) sin depender de una función obsoleta del broker.
+Why: RabbitMQ 4.x rejects transient non-exclusive queues (the deprecated
+`transient_nonexcl_queues` feature). Celery uses them by default for the control channel (pidbox:
+ping, inspect) and for events. Declaring them exclusive keeps the same behaviour (they are deleted
+with the connection) without relying on a deprecated broker feature.
 
-Solo se importa dentro de la imagen de Airflow (depende del proveedor Celery).
+Imported only inside the Airflow image (it depends on the Celery provider).
 """
 
 from airflow.providers.celery.executors.default_celery import DEFAULT_CELERY_CONFIG

@@ -1,23 +1,23 @@
 -- =============================================================================================
--- Avanta · Inicialización idempotente de PostgreSQL (una instancia, tres bases lógicas)
+-- Avanta · Idempotent PostgreSQL initialisation (one instance, three logical databases)
 --
--- Se ejecuta en cada `docker compose up` desde el servicio postgres-init, como superusuario.
--- Solo CREA lo que falta y ajusta privilegios: nunca borra bases, esquemas, tablas ni datos.
--- Las contraseñas se leen del entorno con \getenv (no aparecen en la línea de comandos).
+-- Runs on every `docker compose up` from the postgres-init service, as superuser.
+-- It only CREATES what is missing and adjusts privileges: it never drops databases, schemas,
+-- tables or data. Passwords are read from the environment with \getenv (never on the command line).
 --
---   Base               Propietario          Uso
---   avanta_analytics   avanta_analytics     Plataforma de datos (rol de procesamiento)
---   avanta_core        avanta_core          Backend principal: vacía, sin tablas ni migraciones
---   airflow_metadata   airflow              Metadatos de Airflow y result backend de Celery
+--   Database           Owner                Purpose
+--   avanta_analytics   avanta_analytics     Data platform (processing role)
+--   avanta_core        avanta_core          Main backend: empty, no tables or migrations
+--   airflow_metadata   airflow              Airflow metadata and Celery result backend
 --
---   Rol                Acceso
---   postgres           Administrador (superusuario); solo para inicialización y operación
---   avanta_analytics   Procesamiento: propietario de avanta_analytics y sus esquemas
---   avanta_serving_ro  Data Serving: SELECT en business y metadata; sesión de solo lectura
---   airflow            Propietario de airflow_metadata
---   avanta_core        Reservado al backend: propietario de avanta_core
+--   Role               Access
+--   postgres           Administrator (superuser); initialisation and operations only
+--   avanta_analytics   Processing: owner of avanta_analytics and its schemas
+--   avanta_serving_ro  Data Serving: SELECT on business and metadata; read-only session
+--   airflow            Owner of airflow_metadata
+--   avanta_core        Reserved for the backend: owner of avanta_core
 --
--- La base heredada avanta_product (y su rol) no se modifica: queda pendiente de decisión.
+-- The legacy avanta_product database (and its role) is left untouched: pending a decision.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -37,8 +37,8 @@
 \getenv airflow_password   AIRFLOW_DB_PASSWORD
 
 -- ---------------------------------------------------------------------------------------------
--- 1. Roles de acceso (LOGIN, sin privilegios de administración). La contraseña se sincroniza
---    con el entorno en cada ejecución, lo que permite rotarla cambiando solo el .env.
+-- 1. Access roles (LOGIN, no administration privileges). The password is synchronised with the
+--    environment on every run, so it can be rotated by changing only the .env.
 -- ---------------------------------------------------------------------------------------------
 SELECT format('CREATE ROLE %I LOGIN', r)
 FROM unnest(ARRAY[:'analytics_user', :'serving_user', :'core_user', :'airflow_user']) AS r
@@ -50,13 +50,13 @@ ALTER ROLE :"serving_user"   WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NORE
 ALTER ROLE :"core_user"      WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'core_password';
 ALTER ROLE :"airflow_user"   WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'airflow_password';
 
--- La sesión del rol de Data Serving es de solo lectura y con tiempo máximo por consulta.
+-- The Data Serving role session is read-only, with a maximum time per statement.
 ALTER ROLE :"serving_user" SET default_transaction_read_only = on;
 ALTER ROLE :"serving_user" SET statement_timeout = :'serving_timeout';
 ALTER ROLE :"serving_user" SET idle_in_transaction_session_timeout = '60s';
 
 -- ---------------------------------------------------------------------------------------------
--- 2. Bases de datos. Se crean solo si no existen; una base existente se conserva tal cual.
+-- 2. Databases. Created only if missing; an existing database is kept as it is.
 -- ---------------------------------------------------------------------------------------------
 SELECT format('CREATE DATABASE %I OWNER %I', db, owner)
 FROM (VALUES (:'analytics_db', :'analytics_user'),
@@ -65,18 +65,18 @@ FROM (VALUES (:'analytics_db', :'analytics_user'),
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = db)
 \gexec
 
--- Ninguna base acepta conexiones de PUBLIC: cada rol solo entra a la suya.
+-- No database accepts PUBLIC connections: each role only enters its own.
 REVOKE ALL ON DATABASE :"analytics_db" FROM PUBLIC;
 REVOKE ALL ON DATABASE :"core_db"      FROM PUBLIC;
 REVOKE ALL ON DATABASE :"airflow_db"   FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"analytics_db" TO :"serving_user";
 
 -- ---------------------------------------------------------------------------------------------
--- 3. avanta_analytics: esquemas de dominio (vacíos) y privilegios de solo lectura.
---    No se mueve, renombra ni transforma ninguna tabla existente.
---      business  datos de negocio procesados e indicadores vigentes
---      metadata  referencias documentales, versiones de publicación, diccionario de datos
---      pipeline  checkpoints y estado operacional indispensable (no visible para Data Serving)
+-- 3. avanta_analytics: domain schemas (empty) and read-only privileges.
+--    No existing table is moved, renamed or transformed.
+--      business  processed business data and current indicators
+--      metadata  document references, publication versions, data dictionary
+--      pipeline  checkpoints and essential operational state (not visible to Data Serving)
 -- ---------------------------------------------------------------------------------------------
 \connect :"analytics_db"
 \set ON_ERROR_STOP on
@@ -85,31 +85,31 @@ CREATE SCHEMA IF NOT EXISTS business AUTHORIZATION :"analytics_user";
 CREATE SCHEMA IF NOT EXISTS metadata AUTHORIZATION :"analytics_user";
 CREATE SCHEMA IF NOT EXISTS pipeline AUTHORIZATION :"analytics_user";
 
-COMMENT ON SCHEMA business IS 'Datos de negocio procesados e indicadores vigentes. Lectura: Data Serving.';
-COMMENT ON SCHEMA metadata IS 'Referencias documentales y versiones de publicación. Lectura: Data Serving.';
-COMMENT ON SCHEMA pipeline IS 'Checkpoints y estado operacional del pipeline. Solo procesamiento.';
+COMMENT ON SCHEMA business IS 'Processed business data and current indicators. Read by: Data Serving.';
+COMMENT ON SCHEMA metadata IS 'Document references and publication versions. Read by: Data Serving.';
+COMMENT ON SCHEMA pipeline IS 'Pipeline checkpoints and operational state. Processing only.';
 
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON SCHEMA pipeline FROM PUBLIC;
 
 GRANT USAGE ON SCHEMA business, metadata TO :"serving_user";
 GRANT SELECT ON ALL TABLES IN SCHEMA business, metadata TO :"serving_user";
--- Las tablas que el rol de procesamiento cree en el futuro también serán legibles.
+-- Tables the processing role creates in the future will also be readable.
 ALTER DEFAULT PRIVILEGES FOR ROLE :"analytics_user" IN SCHEMA business, metadata
     GRANT SELECT ON TABLES TO :"serving_user";
 
 -- ---------------------------------------------------------------------------------------------
--- 4. avanta_core: solo la base vacía. Su estructura y migraciones son del equipo de backend.
+-- 4. avanta_core: only the empty database. Its structure and migrations belong to the backend team.
 -- ---------------------------------------------------------------------------------------------
 \connect :"core_db"
 \set ON_ERROR_STOP on
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
 -- ---------------------------------------------------------------------------------------------
--- 5. airflow_metadata: Airflow crea su esquema con `airflow db migrate` (servicio airflow-init).
+-- 5. airflow_metadata: Airflow creates its schema with `airflow db migrate` (airflow-init service).
 -- ---------------------------------------------------------------------------------------------
 \connect :"airflow_db"
 \set ON_ERROR_STOP on
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
-\echo 'postgres-init: roles, bases y privilegios sincronizados'
+\echo 'postgres-init: roles, databases and privileges synchronised'

@@ -1,4 +1,4 @@
-"""RabbitMQ: usuario dedicado de Airflow, aislamiento de vhost y API de gestión."""
+"""RabbitMQ: dedicated Airflow user, vhost isolation and management API."""
 
 from __future__ import annotations
 
@@ -81,8 +81,8 @@ def test_vhost_limits_and_policies(management, env):
 
 
 def test_celery_queues_have_consumers(management, env):
-    """Los dos workers consumen sus colas (etl y documents) en el vhost de la plataforma."""
+    """Both workers consume their queues (etl and documents) in the platform vhost."""
     queues = {q["name"]: q for q in management.get(f"/queues/{env['RABBITMQ_VHOST']}").json()}
     for name in ("etl", "documents"):
-        assert name in queues, f"falta la cola {name}"
-        assert queues[name]["consumers"] >= 1, f"la cola {name} no tiene consumidores"
+        assert name in queues, f"queue {name} is missing"
+        assert queues[name]["consumers"] >= 1, f"queue {name} has no consumers"

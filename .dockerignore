@@ -1,4 +1,4 @@
-# El contexto de build solo necesita: pyproject.toml, uv.lock, README.md, src/ e infrastructure/.
+# The build context only needs: pyproject.toml, uv.lock, README.md, src/ and infrastructure/.
 **
 !pyproject.toml
 !uv.lock

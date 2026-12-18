@@ -1,4 +1,4 @@
-"""PostgreSQL: bases, roles, aislamiento entre bases y Data Serving de solo lectura."""
+"""PostgreSQL: databases, roles, isolation between databases and read-only Data Serving."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def test_application_roles_are_not_privileged(superuser, env):
     ).fetchall()
     assert {r[0] for r in rows} == set(roles)
     for name, *flags in rows:
-        assert not any(flags), f"{name} tiene privilegios elevados: {flags}"
+        assert not any(flags), f"{name} has elevated privileges: {flags}"
 
 
 def test_core_database_is_empty(pg_conninfo, env):
@@ -50,7 +50,7 @@ def test_core_database_is_empty(pg_conninfo, env):
             "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_toast%%' "
             "AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')"
         ).fetchone()[0]
-    assert count == 0, "avanta_core debe estar vacía en la fase cero (sin tablas ni migraciones)"
+    assert count == 0, "avanta_core must be empty in phase zero (no tables or migrations)"
 
 
 def test_analytics_schemas_prepared(pg_conninfo, env):
@@ -122,7 +122,7 @@ def test_serving_cannot_write(serving, statement):
 
 
 def test_serving_cannot_escape_read_only_mode(serving):
-    """Aunque desactive el modo de solo lectura de su sesión, no tiene privilegios de escritura."""
+    """Even if it turns off its session read-only mode, it has no write privileges."""
     serving.execute("SET default_transaction_read_only = off")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         serving.execute("CREATE TABLE business.should_not_exist (id int)")

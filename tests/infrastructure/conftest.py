@@ -1,12 +1,11 @@
-"""Fixtures de las pruebas de infraestructura.
+"""Fixtures of the infrastructure tests.
 
-Estas pruebas se ejecutan contra el stack local en marcha (`docker compose up -d`)
-desde el anfitrión, a través de los puertos publicados en 127.0.0.1. Leen la
-configuración del archivo `.env` (o de variables de entorno, que tienen
-prioridad) y nunca imprimen secretos.
+These tests run against the local running stack (`docker compose up -d`) from the host, through
+the ports published on 127.0.0.1. They read the configuration from the `.env` file (or from
+environment variables, which take precedence) and never print secrets.
 
-Variables opcionales para dirigir las pruebas a otro destino:
-    AVANTA_TEST_S3_ENDPOINT   p. ej. http://127.0.0.1:19000 (ensayo de migración)
+Optional variables to point the tests at another target:
+    AVANTA_TEST_S3_ENDPOINT   e.g. http://127.0.0.1:19000 (migration rehearsal)
 """
 
 from __future__ import annotations
@@ -26,7 +25,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def read_env_file(path: Path) -> dict[str, str]:
-    """Lee un archivo .env con las mismas reglas básicas que Docker Compose."""
+    """Read a .env file with the same basic rules as Docker Compose."""
     values: dict[str, str] = {}
     if not path.exists():
         return values
@@ -48,18 +47,18 @@ def read_env_file(path: Path) -> dict[str, str]:
 def env() -> dict[str, str]:
     values = {**read_env_file(PROJECT_ROOT / ".env"), **os.environ}
     if "MINIO_ROOT_USER" not in values:
-        pytest.fail("No se encontró .env: ejecute `python scripts/init_env.py` y levante el stack.")
+        pytest.fail(".env not found: run `python scripts/init_env.py` and start the stack.")
     return values
 
 
 @pytest.fixture(scope="session")
 def run_id() -> str:
-    """Identificador único de la ejecución, usado como prefijo de objetos de prueba."""
+    """Unique identifier of the run, used as the prefix of test objects."""
     return uuid.uuid4().hex[:12]
 
 
 # ------------------------------------------------------------------------------------------
-# Almacenamiento de objetos
+# Object storage
 # ------------------------------------------------------------------------------------------
 @pytest.fixture(scope="session")
 def s3_endpoint(env: dict[str, str]) -> str:
@@ -68,7 +67,7 @@ def s3_endpoint(env: dict[str, str]) -> str:
 
 @pytest.fixture(scope="session")
 def make_s3(env: dict[str, str], s3_endpoint: str):
-    """Clientes creados con la misma fábrica que usa la plataforma (SigV4, checksums)."""
+    """Clients built with the same factory the platform uses (SigV4, checksums)."""
 
     def _make(access_key: str, secret_key: str) -> BaseClient:
         return create_s3_client(
@@ -112,11 +111,11 @@ def s3_log_shipper(env, make_s3) -> BaseClient:
 
 @pytest.fixture(scope="session")
 def test_prefix(run_id: str, s3_root: BaseClient) -> Iterator[str]:
-    """Prefijo de los objetos de prueba; al final borra (cuenta raíz) todas sus versiones."""
+    """Prefix of the test objects; at the end, deletes every version of them (root account)."""
     prefix = f"_infra-test/{run_id}"
     yield prefix
-    # Algunas políticas sólo permiten subprefijos (logs/airflow/, logs/services/,
-    # documents/redactados/): las pruebas escriben bajo "<subprefijo>/<prefix>".
+    # Some policies only allow sub-prefixes (logs/airflow/, logs/services/,
+    # documents/redactados/): the tests write under "<sub-prefix>/<prefix>".
     prefixes = [prefix] + [f"{sub}/{prefix}" for sub in ("airflow", "services", "redactados")]
     for bucket in [b["Name"] for b in s3_root.list_buckets()["Buckets"]]:
         paginator = s3_root.get_paginator("list_object_versions")

@@ -1,5 +1,5 @@
-"""Almacenamiento de objetos (MinIO/SILO): buckets, permisos por cuenta, URLs
-prefirmadas, checksums, Object Lock y lectura/escritura Parquet con Polars."""
+"""Object storage (MinIO/SILO): buckets, per-account permissions, presigned URLs, checksums,
+Object Lock and Parquet read/write with Polars."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from botocore.exceptions import ClientError
 
 pytestmark = pytest.mark.infra
 
-# Debe coincidir con infrastructure/minio/init/init.sh (nombre: versionado, object lock).
+# Must match infrastructure/minio/init/init.sh (name: versioning, object lock).
 EXPECTED_BUCKETS = {
     "bronze": ("Enabled", False),
     "staging": (None, False),
@@ -43,7 +43,7 @@ def test_bucket_exists_with_expected_protection(s3_root, bucket):
     try:
         cfg = s3_root.get_object_lock_configuration(Bucket=bucket)["ObjectLockConfiguration"]
         has_lock = cfg.get("ObjectLockEnabled") == "Enabled"
-        # Sin retención por defecto: la política de retención está pendiente de negocio.
+        # No default retention: the retention policy is pending a business decision.
         assert "Rule" not in cfg
     except ClientError:
         has_lock = False
@@ -115,7 +115,7 @@ def test_presigned_urls(s3_processing, test_prefix):
     response = httpx.get(get_url, timeout=10)
     assert response.status_code == 200 and response.content == b"via-presigned"
 
-    assert "X-Amz-Algorithm=AWS4-HMAC-SHA256" in get_url  # SigV4, nunca SigV2
+    assert "X-Amz-Algorithm=AWS4-HMAC-SHA256" in get_url  # SigV4, never SigV2
     signature = get_url.rsplit("X-Amz-Signature=", 1)[1][:64]
     forged = "0" * 64 if signature != "0" * 64 else "1" * 64
     assert httpx.get(get_url.replace(signature, forged), timeout=10).status_code == 403
@@ -129,7 +129,7 @@ def test_sha256_checksum_roundtrip(s3_processing, test_prefix):
     head = s3_processing.head_object(Bucket="silver", Key=key, ChecksumMode="ENABLED")
     assert head["ChecksumSHA256"] == expected
 
-    # Un checksum incorrecto debe rechazarse sin almacenar el objeto.
+    # A wrong checksum must be rejected without storing the object.
     with pytest.raises(ClientError):
         s3_processing.put_object(
             Bucket="silver",
@@ -140,10 +140,10 @@ def test_sha256_checksum_roundtrip(s3_processing, test_prefix):
 
 
 def test_object_lock_governance_blocks_deletion(s3_root, test_prefix):
-    """Una versión con retención GOVERNANCE no se borra sin bypass explícito.
+    """A version under GOVERNANCE retention cannot be deleted without an explicit bypass.
 
-    Se usa GOVERNANCE (reversible por la cuenta raíz) para no dejar objetos
-    inamovibles: la limpieza final usa BypassGovernanceRetention.
+    GOVERNANCE (reversible by the root account) is used so that no undeletable objects are left
+    behind: the final cleanup uses BypassGovernanceRetention.
     """
     key = f"{test_prefix}/locked.txt"
     version = s3_root.put_object(
@@ -157,7 +157,7 @@ def test_object_lock_governance_blocks_deletion(s3_root, test_prefix):
     assert retention["Retention"]["Mode"] == "GOVERNANCE"
     with pytest.raises(ClientError) as exc:
         s3_root.delete_object(Bucket="audit", Key=key, VersionId=version)
-    # AWS responde AccessDenied; MinIO/SILO responde InvalidRequest ("WORM protected").
+    # AWS answers AccessDenied; MinIO/SILO answers InvalidRequest ("WORM protected").
     assert exc.value.response["Error"]["Code"] in {"AccessDenied", "InvalidRequest"}
     s3_root.delete_object(Bucket="audit", Key=key, VersionId=version, BypassGovernanceRetention=True)
 

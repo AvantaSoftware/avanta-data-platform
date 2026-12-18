@@ -1,18 +1,18 @@
 # =============================================================================================
-# Avanta · Recolector de logs de servicios → MinIO (bucket logs, prefijo services/)
+# Avanta · Service log collector → MinIO (logs bucket, services/ prefix)
 #
-# Flujo: stdout/stderr de cada contenedor → driver `fluentd` de Docker (asíncrono, no bloquea el
-# servicio) → este recolector (entrada forward) → buffer en disco → archivos JSON Lines
-# comprimidos con gzip en MinIO, en lotes (por tamaño o por tiempo), con reintentos sin límite.
+# Flow: stdout/stderr of each container → Docker `fluentd` driver (asynchronous, never blocks the
+# service) → this collector (forward input) → on-disk buffer → gzip-compressed JSON Lines files
+# in MinIO, in batches (by size or by time), with unlimited retries.
 #
-# Garantías:
-# - Nunca una petición a MinIO por línea: se acumula hasta S3_TOTAL_FILE_SIZE o S3_UPLOAD_TIMEOUT.
-# - El buffer está en un volumen persistente: sobrevive a reinicios del recolector y de MinIO.
-# - Un bloque solo se elimina del buffer después de que MinIO confirma la escritura.
-# - Si el buffer alcanza su límite (storage.total_limit_size) se descartan los bloques más
-#   antiguos: es el único caso de pérdida y se vigila con las métricas en :2020.
+# Guarantees:
+# - Never one MinIO request per line: data accumulates up to S3_TOTAL_FILE_SIZE or S3_UPLOAD_TIMEOUT.
+# - The buffer lives on a persistent volume: it survives collector and MinIO restarts.
+# - A chunk is removed from the buffer only after MinIO confirms the write.
+# - If the buffer reaches its limit (storage.total_limit_size) the oldest chunks are dropped:
+#   that is the only loss scenario and it is monitored through the metrics on :2020.
 #
-# Los logs de tareas de Airflow NO pasan por aquí: Airflow los sube directamente a logs/airflow/.
+# Airflow task logs do NOT go through here: Airflow uploads them directly to logs/airflow/.
 # =============================================================================================
 service:
   flush: 5
@@ -42,8 +42,8 @@ pipeline:
       buffer_max_size: 8M
 
   filters:
-    # Si la línea es JSON (logging estructurado de la plataforma, RabbitMQ), se expande en
-    # campos; si no lo es, el registro queda intacto en `log`.
+    # If the line is JSON (platform structured logging, RabbitMQ) it is expanded into fields;
+    # otherwise the record is left intact in `log`.
     - name: parser
       match: 'avanta.*'
       key_name: log
@@ -62,7 +62,7 @@ pipeline:
       content_type: application/x-ndjson
       total_file_size: ${S3_TOTAL_FILE_SIZE}
       upload_timeout: ${S3_UPLOAD_TIMEOUT}
-      # services/<contenedor>/AAAA/MM/DD/HHMMSS-<uuid>.jsonl.gz
+      # services/<container>/YYYY/MM/DD/HHMMSS-<uuid>.jsonl.gz
       s3_key_format: /services/$TAG[1]/%Y/%m/%d/%H%M%S-$UUID.jsonl.gz
       s3_key_format_tag_delimiters: .
       store_dir: /fluent-bit/buffer/s3

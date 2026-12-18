@@ -1,16 +1,16 @@
 # syntax=docker/dockerfile:1.7
 # =============================================================================================
-# Avanta · Imagen de Airflow (API server, scheduler, DAG processor y los dos workers Celery)
+# Avanta · Airflow image (API server, scheduler, DAG processor and both Celery workers)
 #
-# Base: imagen oficial "slim" de Airflow 3.4.1 (Python 3.12, Debian endurecida, usuario no root
-# 50000, dumb-init como PID 1). Se le agregan solo los proveedores necesarios y las dependencias
-# de procesamiento, instalados con uv a partir de uv.lock y validados contra el archivo oficial
-# de restricciones de Airflow: si el lock se aleja de las restricciones, la construcción falla.
+# Base: the official "slim" Airflow 3.4.1 image (Python 3.12, hardened Debian, non-root user
+# 50000, dumb-init as PID 1). Only the required providers and the processing dependencies are
+# added, installed with uv from uv.lock and validated against the official Airflow constraints
+# file: if the lock drifts from the constraints, the build fails.
 #
-# Los dos workers comparten esta imagen y se diferencian por su cola y sus parámetros.
+# Both workers share this image and differ only in their queue and parameters.
 # =============================================================================================
-# Referencias fijadas por digest (índice multiplataforma): la etiqueta documenta la versión y el
-# digest garantiza que se construye siempre sobre los mismos bytes.
+# References pinned by digest (multi-platform index): the tag documents the version and the
+# digest guarantees the build always starts from the same bytes.
 ARG AIRFLOW_BASE_IMAGE=apache/airflow:slim-3.4.1-python3.12@sha256:905da62be50f8121ff4ee61efd567bf196ac575dd86f5fce487fdb53ef06f4f8
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8
 
@@ -21,13 +21,13 @@ FROM ${AIRFLOW_BASE_IMAGE}
 USER airflow
 WORKDIR /opt/avanta
 
-# uv: la imagen oficial trae 0.13.13 como paquete del usuario airflow, pero el proyecto exige
-# 0.13.14 (pyproject: required-version). La construcción usa el binario 0.13.14 fijado por digest,
-# montado solo durante el RUN (no queda en la imagen); ese paso instala, con hash verificado, el
-# paquete uv==0.13.14 del grupo "airflow" (la versión de las restricciones oficiales de 3.4.1),
-# de modo que el uv que queda en la imagen coincide en binario y metadatos.
+# uv: the official image ships 0.13.13 as a package of the airflow user, but the project requires
+# 0.13.14 (pyproject: required-version). The build uses the digest-pinned 0.13.14 binary, mounted
+# only during the RUN (it does not stay in the image); that step installs, with a verified hash,
+# the uv==0.13.14 package of the "airflow" group (the version in the official 3.4.1 constraints),
+# so the uv left in the image matches in binary and metadata.
 
-# Capa de dependencias: solo cambia cuando cambian pyproject.toml, uv.lock o las restricciones.
+# Dependency layer: changes only when pyproject.toml, uv.lock or the constraints change.
 COPY --chown=airflow:0 pyproject.toml uv.lock README.md ./
 COPY --chown=airflow:0 infrastructure/airflow/constraints-3.4.1-python3.12.txt ./constraints.txt
 RUN --mount=type=cache,target=/tmp/.cache/uv,uid=50000,gid=0 \
@@ -39,14 +39,14 @@ RUN --mount=type=cache,target=/tmp/.cache/uv,uid=50000,gid=0 \
  && /opt/uv-build/uv pip check --python "$(command -v python)" \
  && rm requirements.txt
 
-# Capa del paquete de la plataforma (cambia con el código, no reinstala dependencias).
+# Platform package layer (changes with the code, does not reinstall dependencies).
 COPY --chown=airflow:0 src ./src
 RUN --mount=type=cache,target=/tmp/.cache/uv,uid=50000,gid=0 \
     --mount=type=bind,from=uv,source=/uv,target=/opt/uv-build/uv \
     /opt/uv-build/uv pip install --python "$(command -v python)" --no-deps . \
  && rm -rf ./src
 
-# Directorio del archivo de contraseñas del gestor de autenticación (volumen airflow-auth).
+# Directory of the auth manager password file (airflow-auth volume).
 RUN mkdir -p /opt/airflow/auth && chmod 700 /opt/airflow/auth
 
 COPY --chown=airflow:0 --chmod=755 infrastructure/airflow/init.sh /opt/avanta/airflow-init.sh

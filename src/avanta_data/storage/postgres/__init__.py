@@ -1,1 +1,1 @@
-"""Conexión y verificaciones de PostgreSQL."""
+"""PostgreSQL connection and checks."""

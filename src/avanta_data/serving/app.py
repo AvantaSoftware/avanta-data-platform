@@ -1,14 +1,14 @@
-"""Data Serving API: solo la base técnica, sin endpoints de negocio.
+"""Data Serving API: technical foundation only, no business endpoints.
 
-Expone únicamente comprobaciones operativas:
-    GET /health        el proceso está vivo (no toca la base)
-    GET /health/ready  la conexión de solo lectura a avanta_analytics funciona y está aislada
+It exposes only operational checks:
+    GET /health        the process is alive (does not touch the database)
+    GET /health/ready  the read-only connection to avanta_analytics works and is isolated
 
-Los contratos REST (OpenAPI versionado), la autenticación entre servicios, los DTOs y las
-consultas por dominio se definirán cuando se conozcan los requerimientos de los consumidores.
+REST contracts (versioned OpenAPI), service-to-service authentication, DTOs and domain queries
+will be defined once the consumers' requirements are known.
 
-Origen: `avanta_data.api.main` de la versión 0.1.0 (health check), adaptado al rol de solo
-lectura y a una fábrica de aplicación.
+Origin: `avanta_data.api.main` from version 0.1.0 (health check), adapted to the read-only role
+and to an application factory.
 """
 
 from collections.abc import AsyncIterator
@@ -39,26 +39,26 @@ def create_app(settings: Settings) -> FastAPI:
         title="Avanta Data Serving API",
         version=__version__,
         lifespan=lifespan,
-        # La documentación interactiva solo se publica en desarrollo.
+        # Interactive documentation is published only in development.
         docs_url="/docs" if is_dev else None,
         redoc_url=None,
         openapi_url="/openapi.json" if is_dev else None,
     )
 
-    @app.get("/health", tags=["operación"])
+    @app.get("/health", tags=["operations"])
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.get("/health/ready", tags=["operación"])
+    @app.get("/health/ready", tags=["operations"])
     def ready() -> dict[str, str]:
         try:
             verify_database_identity(engine, settings.serving_db, read_only=True)
         except DatabaseCheckError as exc:
             logger.error("serving_db_misconfigured", reason=str(exc))
-            raise HTTPException(status_code=503, detail="avanta_analytics mal configurada") from exc
+            raise HTTPException(status_code=503, detail="avanta_analytics misconfigured") from exc
         except SQLAlchemyError as exc:
             logger.warning("serving_db_unavailable", error=type(exc).__name__)
-            raise HTTPException(status_code=503, detail="avanta_analytics no disponible") from exc
+            raise HTTPException(status_code=503, detail="avanta_analytics unavailable") from exc
         return {"status": "ok", "avanta_analytics": "read-only"}
 
     return app

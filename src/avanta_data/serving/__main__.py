@@ -1,4 +1,4 @@
-"""`python -m avanta_data.serving`: arranca uvicorn con la configuración del entorno."""
+"""`python -m avanta_data.serving`: starts uvicorn with the environment configuration."""
 
 import uvicorn
 
@@ -18,7 +18,7 @@ def main() -> None:
         create_app(settings),
         host=settings.serving_api.host,
         port=settings.serving_api.port,
-        log_config=None,          # uvicorn usa el logging estructurado ya configurado
+        log_config=None,          # uvicorn uses the structured logging already configured
         proxy_headers=False,
         server_header=False,
         timeout_graceful_shutdown=20,

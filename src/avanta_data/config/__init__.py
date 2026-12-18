@@ -1,4 +1,4 @@
-"""Configuración de la plataforma leída del entorno."""
+"""Platform configuration read from the environment."""
 
 from avanta_data.config.settings import Settings, get_settings
 

@@ -1,1 +1,1 @@
-"""Configuración de ejecución de los workers (Celery vía Airflow)."""
+"""Runtime configuration of the workers (Celery through Airflow)."""

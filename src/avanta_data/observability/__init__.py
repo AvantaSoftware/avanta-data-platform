@@ -1,1 +1,1 @@
-"""Logging estructurado y contexto de ejecución."""
+"""Structured logging and execution context."""

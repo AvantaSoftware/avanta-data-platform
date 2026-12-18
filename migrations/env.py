@@ -1,9 +1,9 @@
-"""Entorno de Alembic para avanta_analytics.
+"""Alembic environment for avanta_analytics.
 
-- Conecta con el rol de procesamiento (ANALYTICS_DB_*), propietario de la base.
-- La tabla de versiones vive en el esquema `pipeline`, fuera del alcance de Data Serving.
-- Sin metadatos declarativos (SQLAlchemy Core): las migraciones se escriben explícitamente.
-- Solo afecta a avanta_analytics; avanta_core es responsabilidad del backend.
+- Connects with the processing role (ANALYTICS_DB_*), owner of the database.
+- The version table lives in the `pipeline` schema, out of Data Serving's reach.
+- No declarative metadata (SQLAlchemy Core): migrations are written explicitly.
+- Affects only avanta_analytics; avanta_core is the backend's responsibility.
 """
 
 from alembic import context

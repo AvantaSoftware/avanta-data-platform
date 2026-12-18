@@ -1,12 +1,12 @@
-"""Genera `.env` a partir de `.env.example` con secretos aleatorios.
+"""Generate `.env` from `.env.example` with random secrets.
 
-- `__SECRET__` → secreto aleatorio URL-safe de 32 caracteres (sin @ : / ? # %).
-- `__FERNET__` → clave Fernet (32 bytes en base64 URL-safe) para Airflow.
-- No sobrescribe un `.env` existente salvo con `--force` (que antes crea una copia `.env.bak`).
-- Nunca imprime los secretos generados.
+- `__SECRET__` → random 32-character URL-safe secret (no @ : / ? # %).
+- `__FERNET__` → Fernet key (32 bytes, URL-safe base64) for Airflow.
+- Does not overwrite an existing `.env` unless `--force` is given (which first saves `.env.bak`).
+- Never prints the generated secrets.
 
-Uso:  uv run python scripts/init_env.py [--force]
-Solo usa la biblioteca estándar.
+Usage:  uv run python scripts/init_env.py [--force]
+Standard library only.
 """
 
 from __future__ import annotations
@@ -48,11 +48,11 @@ def render(template: str) -> tuple[str, int]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--force", action="store_true", help="reemplaza .env (guarda copia en .env.bak)")
+    parser.add_argument("--force", action="store_true", help="replace .env (saves a copy to .env.bak)")
     args = parser.parse_args()
 
     if TARGET.exists() and not args.force:
-        print(".env ya existe; no se modifica (use --force para regenerarlo).")
+        print(".env already exists; left unchanged (use --force to regenerate it).")
         return 0
     if TARGET.exists():
         shutil.copy2(TARGET, TARGET.with_suffix(".bak"))
@@ -62,8 +62,8 @@ def main() -> int:
     try:
         TARGET.chmod(0o600)
     except OSError:
-        pass  # en Windows los permisos POSIX no aplican
-    print(f".env generado con {count} secretos nuevos. No lo comparta ni lo versione.")
+        pass  # POSIX permissions do not apply on Windows
+    print(f".env generated with {count} new secrets. Do not share it or commit it.")
     return 0
 
 

@@ -1,1 +1,1 @@
-"""Acceso a almacenamiento: PostgreSQL (SQLAlchemy Core) y MinIO (S3)."""
+"""Storage access: PostgreSQL (SQLAlchemy Core) and MinIO (S3)."""

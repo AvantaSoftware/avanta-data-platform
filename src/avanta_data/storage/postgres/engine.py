@@ -1,7 +1,7 @@
-"""Creación de engines de SQLAlchemy Core para las bases de la plataforma.
+"""Creation of SQLAlchemy Core engines for the platform databases.
 
-Solo SQLAlchemy Core: sin ORM ni modelos declarativos (ADR-0004). El esquema definitivo de
-avanta_analytics está pendiente de aprobación.
+SQLAlchemy Core only: no ORM or declarative models (ADR-0004). The final avanta_analytics schema
+is pending approval.
 """
 
 from sqlalchemy import Engine, create_engine
@@ -16,7 +16,7 @@ def create_db_engine(db: DatabaseSettings, *, application_name: str) -> Engine:
         pool_size=db.pool_size,
         connect_args={
             "connect_timeout": db.connect_timeout_s,
-            # Visible en pg_stat_activity: permite saber qué servicio abrió cada conexión.
+            # Visible in pg_stat_activity: shows which service opened each connection.
             "application_name": application_name,
         },
     )

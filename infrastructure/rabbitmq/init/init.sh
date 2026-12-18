@@ -1,15 +1,15 @@
 #!/bin/sh
 # =============================================================================================
-# Avanta · Inicialización idempotente de RabbitMQ (servicio rabbitmq-init)
+# Avanta · Idempotent RabbitMQ initialisation (rabbitmq-init service)
 #
-# Usa la API de gestión mediante rabbitmqadmin v2. La cuenta administradora llega por las
-# variables RABBITMQADMIN_USERNAME / RABBITMQADMIN_PASSWORD (no como argumentos).
+# Uses the management API through rabbitmqadmin v2. The admin account arrives through the
+# RABBITMQADMIN_USERNAME / RABBITMQADMIN_PASSWORD variables (not as arguments).
 #
-# Prepara: vhost aislado, usuario dedicado de Airflow sin etiquetas de gestión, permisos solo en
-# ese vhost, límites del vhost y tiempo máximo de confirmación para tareas largas.
-# No declara colas: CeleryExecutor declara `etl` y `documents` con los argumentos que espera
-# (pre-declararlas con otros argumentos provocaría PRECONDITION_FAILED). No crea productores,
-# consumidores ni mensajes de negocio.
+# Prepares: an isolated vhost, a dedicated Airflow user without management tags, permissions on
+# that vhost only, vhost limits and the maximum acknowledgement time for long tasks.
+# It declares no queues: the CeleryExecutor declares `etl` and `documents` with the arguments it
+# expects (pre-declaring them with other arguments would cause PRECONDITION_FAILED). It creates no
+# business producers, consumers or messages.
 # =============================================================================================
 set -eu
 
@@ -18,38 +18,38 @@ fail() { echo "rabbitmq-init: ERROR: $*" >&2; exit 1; }
 
 for var in RABBITMQADMIN_USERNAME RABBITMQADMIN_PASSWORD RABBITMQ_VHOST RABBITMQ_AIRFLOW_USER RABBITMQ_AIRFLOW_PASSWORD; do
   eval "value=\${$var:-}"
-  [ -n "$value" ] || fail "falta la variable $var"
+  [ -n "$value" ] || fail "missing variable $var"
 done
 
 admin() { rabbitmqadmin --non-interactive --quiet "$@"; }
 
-# 1. Virtual host aislado (declarar uno existente no lo modifica).
+# 1. Isolated virtual host (declaring an existing one does not modify it).
 admin declare vhost --name "$RABBITMQ_VHOST" >/dev/null
-log "vhost $RABBITMQ_VHOST listo"
+log "vhost $RABBITMQ_VHOST ready"
 
-# 2. Usuario dedicado sin etiquetas: puede usar AMQP pero no la consola de gestión.
-#    Declararlo de nuevo sincroniza la contraseña con el .env (rotación).
+# 2. Dedicated user without tags: it can use AMQP but not the management console.
+#    Declaring it again synchronises the password with the .env (rotation).
 admin declare user --name "$RABBITMQ_AIRFLOW_USER" --password "$RABBITMQ_AIRFLOW_PASSWORD" --tags "" >/dev/null
 admin declare permissions --vhost "$RABBITMQ_VHOST" --username "$RABBITMQ_AIRFLOW_USER" \
   --configure ".*" --write ".*" --read ".*" >/dev/null
-log "usuario $RABBITMQ_AIRFLOW_USER con permisos solo en $RABBITMQ_VHOST"
+log "user $RABBITMQ_AIRFLOW_USER with permissions on $RABBITMQ_VHOST only"
 
-# 3. Límites del vhost (protección contra saturación).
+# 3. Vhost limits (protection against overload).
 admin vhost_limits declare --vhost "$RABBITMQ_VHOST" --name max-connections --value "${RABBITMQ_VHOST_MAX_CONNECTIONS:-200}" >/dev/null
 admin vhost_limits declare --vhost "$RABBITMQ_VHOST" --name max-queues --value "${RABBITMQ_VHOST_MAX_QUEUES:-200}" >/dev/null
-log "límites del vhost: conexiones=${RABBITMQ_VHOST_MAX_CONNECTIONS:-200} colas=${RABBITMQ_VHOST_MAX_QUEUES:-200}"
+log "vhost limits: connections=${RABBITMQ_VHOST_MAX_CONNECTIONS:-200} queues=${RABBITMQ_VHOST_MAX_QUEUES:-200}"
 
-# 4. Tiempo máximo que un consumidor puede retener un mensaje sin confirmarlo. Celery confirma
-#    al terminar la tarea (acks_late), así que debe superar la tarea batch más larga.
+# 4. Maximum time a consumer can hold a message without acknowledging it. Celery acknowledges
+#    when the task finishes (acks_late), so it must exceed the longest batch task.
 admin policies declare --vhost "$RABBITMQ_VHOST" --name avanta-consumer-timeout --pattern ".*" \
   --apply-to queues --priority 0 \
   --definition "{\"consumer-timeout\": ${RABBITMQ_CONSUMER_TIMEOUT_MS:-36000000}}" >/dev/null
-log "consumer-timeout=${RABBITMQ_CONSUMER_TIMEOUT_MS:-36000000} ms en $RABBITMQ_VHOST"
+log "consumer-timeout=${RABBITMQ_CONSUMER_TIMEOUT_MS:-36000000} ms on $RABBITMQ_VHOST"
 
-# 5. Aviso si existe el usuario guest (no se borra automáticamente).
+# 5. Warning if the guest user exists (it is not deleted automatically).
 users=$(admin users list 2>/dev/null || true)
 case "$users" in
-  *" guest "*) log "AVISO: existe el usuario guest; solo acepta conexiones locales (loopback_users)";;
+  *" guest "*) log "WARNING: the guest user exists; it only accepts local connections (loopback_users)";;
 esac
 
-log "inicialización completada"
+log "initialisation completed"

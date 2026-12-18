@@ -1,1 +1,1 @@
-# Revisiones de Alembic. Vacío a propósito: el modelo relacional aún no está aprobado.
+# Alembic revisions. Deliberately empty: the relational model is not approved yet.

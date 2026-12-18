@@ -1,11 +1,11 @@
-"""Prueba de infraestructura (NO productiva): ejecución distribuida en las dos colas.
+"""Infrastructure test (NOT production): distributed execution on both queues.
 
-Comprueba que CeleryExecutor enruta una tarea a cada cola (`etl` y `documents`), que cada
-worker la ejecuta con su configuración (hostname, POLARS_MAX_THREADS) y que el log de la tarea
-llega a MinIO (logs/airflow/). No lee ni escribe datos reales y no tiene programación: solo se
-ejecuta a mano (`airflow dags trigger infra_smoke_celery_queues`).
+Checks that the CeleryExecutor routes one task to each queue (`etl` and `documents`), that each
+worker runs it with its own configuration (hostname, POLARS_MAX_THREADS) and that the task log
+reaches MinIO (logs/airflow/). It reads and writes no real data and has no schedule: it only runs
+manually (`airflow dags trigger infra_smoke_celery_queues`).
 
-Se puede eliminar cuando existan pruebas de integración del pipeline real.
+It can be removed once integration tests of the real pipeline exist.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ def _report(expected_queue: str) -> dict[str, str]:
         "POLARS_MAX_THREADS": os.environ.get("POLARS_MAX_THREADS", ""),
         "service": os.environ.get("APP_SERVICE_NAME", ""),
     }
-    # Cálculo trivial en memoria, sin datos reales: valida que Polars funciona en el worker.
+    # Trivial in-memory computation, no real data: checks that Polars works on the worker.
     frame = pl.DataFrame({"n": [1, 2, 3]})
     info["polars_sum"] = str(frame["n"].sum())
     print(f"infra-smoke {info}")
@@ -41,7 +41,7 @@ def _report(expected_queue: str) -> dict[str, str]:
     start_date=pendulum.datetime(2026, 1, 1, tz="America/Bogota"),
     catchup=False,
     is_paused_upon_creation=True,
-    tags=["infra-test", "no-productivo"],
+    tags=["infra-test", "non-production"],
     doc_md=__doc__,
 )
 def infra_smoke_celery_queues() -> None:

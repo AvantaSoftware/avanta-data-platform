@@ -1,4 +1,4 @@
-# Secretos y configuración local
+# Secrets and local configuration
 .env
 .env.*
 !.env.example
@@ -12,12 +12,12 @@ build/
 dist/
 .pytest_cache/
 
-# Airflow local
+# Local Airflow
 orchestration/airflow/logs/
 airflow.db
 simple_auth_manager_passwords.json.generated
 
-# Editores y sistema
+# Editors and OS
 .idea/
 .vscode/
 *.swp

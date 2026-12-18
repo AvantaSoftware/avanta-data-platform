@@ -1,1 +1,1 @@
-"""Cliente S3 para MinIO."""
+"""S3 client for MinIO."""
