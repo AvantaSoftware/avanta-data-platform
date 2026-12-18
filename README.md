@@ -15,6 +15,9 @@ or artificial intelligence yet.
 | `fluent-bit` | Fluent Bit 5.2.2 | Ships the container logs to `logs/services/` |
 | `data-serving` | FastAPI (`serving` profile) | Read API; for now only `/health` and `/health/ready` |
 
+Extraction layer (`avanta_data.extraction`, no container of its own): local FastAPI API that extracts
+the SODA sources of datos.gov.co. See [`docs/extraction/README.md`](docs/extraction/README.md).
+
 Python 3.12.16 · uv 0.13.14 · Polars 2.2.0 · SQLAlchemy 2.0 (Core) · psycopg 3. Every image is
 pinned by digest. Detailed versions and decisions in
 [`docs/reports/2026-12-16-version-update.md`](docs/reports/2026-12-16-version-update.md).
