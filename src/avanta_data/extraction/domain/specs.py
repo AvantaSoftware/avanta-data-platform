@@ -21,8 +21,6 @@ class Module(StrEnum):
     """Explainable forecast of contract extensions (original MVP)."""
     CONTRACTOR_PROFILE = "contractor_profile"
     """Legal-entity profile of contractors (context only, never a model feature)."""
-    DOCUMENTS = "documents"
-    """Metadata of documents published in SECOP II (no file download)."""
     OPPORTUNITIES = "opportunities"
     """Discovery of open, future and non-awarded procurement processes."""
     REFERENCE = "reference"

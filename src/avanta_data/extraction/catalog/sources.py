@@ -32,7 +32,6 @@ MVP = frozenset({Module.MVP})
 SHARED = frozenset({Module.MVP, Module.OPPORTUNITIES})
 OPPORTUNITIES = frozenset({Module.OPPORTUNITIES})
 PROFILE = frozenset({Module.CONTRACTOR_PROFILE})
-DOCUMENTS = frozenset({Module.DOCUMENTS})
 REFERENCE = frozenset({Module.REFERENCE})
 
 
@@ -83,15 +82,6 @@ def provider_identity(identifier_field: str, *fields: str, document_type_field: 
 
 
 CONTRACT_ID = text("contract_id", "id_contrato", "SECOP II contract id, e.g. CO1.PCCNTR.123")
-DOC_NOTE = (
-    "No document-type field exists; the type must be inferred later from the description, "
-    "file name or extension.",
-    "Download URLs are returned as metadata only. SECOP II answers HTTP 403 to automated "
-    "downloads; PDF download is out of scope.",
-    "File names and descriptions are free text entered by entities and may mention people.",
-)
-
-
 # --- Original MVP: explainable forecast of contract extensions -----------------------------------
 
 SECOP_CONTRACTS = DatasetSpec(
@@ -268,8 +258,6 @@ SECOP_PROCESSES = DatasetSpec(
     notes=(
         "Lots and items are not available as structured data (only 'numero_de_lotes').",
         "Participation requirements are not published as structured fields.",
-        "Document references are obtained from the secop_document_references_* sources by "
-        "process id.",
         "'Not awarded' does not mean 'currently accepting bids'; that distinction belongs to "
         "the transformation stage.",
     ),
@@ -585,48 +573,6 @@ SECOP_SUPPLIERS = DatasetSpec(
         "The self-declared company type is unreliable (natural persons appear as 'Otro' or as "
         "companies); rows whose NIT is not a legal entity's are dropped.",
     ),
-)
-
-
-# --- Document metadata ---------------------------------------------------------------------------
-
-_DOCUMENT_FIELDS = (
-    "id_documento", "n_mero_de_contrato", "proceso", "nombre_archivo", "descripci_n",
-    "extensi_n", "tamanno_archivo", "fecha_carga", "entidad", "nit_entidad",
-    "url_descarga_documento",
-)
-_DOCUMENT_FILTERS = (
-    number("document_id", "id_documento", "Document id"),
-    text("contract_id", "n_mero_de_contrato", "SECOP II contract id"),
-    text("process_id", "proceso", "Process/portfolio id, e.g. CO1.BDOS.123"),
-    number("entity_nit", "nit_entidad", "NIT of the entity"),
-    text("extension", "extensi_n", "File extension, e.g. pdf"),
-    *date_range("uploaded", "fecha_carga", "Upload date"),
-)
-
-
-def document_references(period: str, dataset_id: str, title_suffix: str) -> DatasetSpec:
-    """Spec of a yearly SECOP II document-reference dataset (they share one schema)."""
-    return DatasetSpec(
-        source_id=f"secop_document_references_{period}",
-        dataset_id=dataset_id,
-        title=f"SECOP II - Archivos Descarga Historico {title_suffix}",
-        provider=SECOP,
-        modules=DOCUMENTS,
-        description=f"Metadata of documents uploaded to SECOP II ({title_suffix}).",
-        fields=_DOCUMENT_FIELDS,
-        filters=_DOCUMENT_FILTERS,
-        notes=DOC_NOTE,
-    )
-
-
-DOCUMENT_REFERENCES = (
-    document_references("2026", "dmgg-8hin", "2026"),
-    document_references("2025", "h4m3-b4e2", "2025"),
-    document_references("2024", "nbae-kzan", "2024"),
-    document_references("2023", "3skv-9na7", "2023"),
-    document_references("2022", "kgcd-kt7i", "2022"),
-    document_references("until_2021", "f8va-cf4m", "Hasta 2021"),
 )
 
 
@@ -962,7 +908,6 @@ CATALOG: tuple[DatasetSpec, ...] = (
     SUPERSOCIEDADES_COVER_SHEET,
     RUES_REGISTRATIONS,
     SECOP_SUPPLIERS,
-    *DOCUMENT_REFERENCES,
     *SECOP_BIDS,
     SECOP_PROCESS_BIDDERS,
     SECOP_SUPPLIER_GROUPS,

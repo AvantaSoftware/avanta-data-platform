@@ -41,7 +41,7 @@ src/avanta_data/extraction/
                    invariants), privacy.py, errors.py (no HTTP knowledge)
   application/     ports.py (RecordSource), extractor.py (DatasetExtractor use cases),
                    filters.py, pagination.py (cursor), results.py
-  catalog/         sources.py: the 38 specs and the excluded datasets, pure domain data
+  catalog/         sources.py: the 32 specs and the excluded datasets, pure domain data
   infrastructure/  http.py: shared HTTPX pool, concurrency semaphore and retries
                    socrata/: soql.py (domain query -> SoQL) and client.py (RecordSource adapter)
   api/             FastAPI interface: app.py, routers/, schemas.py, errors.py (domain error ->
@@ -96,14 +96,13 @@ the query or changed its schema, 503 unavailable or rate limited (with `Retry-Af
 
 ## Verified catalog (2026-12-17)
 
-All 38 sources passed the contract test against datos.gov.co: dataset reachable, every field
+All 32 sources passed the contract test against datos.gov.co: dataset reachable, every field
 present and one page extracted.
 
 | Module | Sources |
 |---|---|
 | `mvp` | `jbjy-vk9h` contracts · `u8cx-r425` modifications · `u99c-7mfm` suspensions · `cb9c-h8sn` additions · `p6dx-8zbt` processes · `it5q-hg94` sanctions II · `4n4q-k399` sanctions I · `mfmm-jqmq` execution · `gjp9-cutm` guarantees · `ibyt-yi2f` invoices · `uymx-8p3j` payment plan · `gra4-pcp2` locations · `d9na-abhe` BPIN per process |
 | `contractor_profile` | `pfdp-zks5` · `prwj-nzxa` · `6hqw-m3dm` (Supersociedades) · `c82u-588k` RUES · `qmzu-gj57` suppliers |
-| `documents` | `dmgg-8hin` 2026 · `h4m3-b4e2` 2025 · `nbae-kzan` 2024 · `3skv-9na7` 2023 · `kgcd-kt7i` 2022 · `f8va-cf4m` up to 2021 |
 | `opportunities` | `wi7w-2nvm` · `b28v-edj8` bids · `hgi6-6wh3` bidders · `ceth-n4bn` groups · `9sue-ezhx` procurement plan detail · `b6m4-qgqv` procurement plan header · `skc9-met7` commitments · `cwhv-7fnp` budget items (plus the shared `jbjy-vk9h`, `p6dx-8zbt`) |
 | `reference` | `cf9k-55fw` · `v4ap-cvae` (DNP) · `s54a-sgyg` precipitation · `hp9r-jxuu` stations (IDEAM) · `gdxc-w37w` · `vcjz-niiq` (DIVIPOLA) |
 
@@ -130,9 +129,7 @@ do not include physical progress.
 ## Known limitations
 
 - Processes (`p6dx-8zbt`): no structured lots or items (only `numero_de_lotes`) and no structured
-  requirements. Document references are joined by process id.
-- Documents: there is no document-type field. File names and descriptions are free text that may
-  mention people.
+  requirements.
 - Guarantees, Invoices and RUES publish dates as text: no date filters are offered.
 - IDEAM precipitation requires `observed_from` and is paged by `fechaobservacion, :id`. Ordering by
   `:id` with a date filter exceeds 120 s at the provider.

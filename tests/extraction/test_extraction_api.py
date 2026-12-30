@@ -58,8 +58,8 @@ def test_catalog_lists_sources_and_exclusions(make_client):
     body = client.get("/v1/sources").json()
     assert body["count"] == len(CATALOG)
     assert {item["dataset_id"] for item in body["excluded"]} == {"6sji-yk9b", "e2u2-swiw"}
-    documents = client.get("/v1/sources", params={"module": "documents"}).json()
-    assert documents["count"] == 6
+    profile = client.get("/v1/sources", params={"module": "contractor_profile"}).json()
+    assert profile["count"] == 5
     assert client.get("/v1/sources", params={"module": "bogus"}).status_code == 422
 
 
@@ -197,9 +197,9 @@ def test_schema_check_endpoint(make_client):
 
 def test_availability_endpoint_probes_a_module(make_client):
     body = make_client(lambda request: rows_response([{}])).get(
-        "/v1/sources/availability", params={"module": "documents"}
+        "/v1/sources/availability", params={"module": "contractor_profile"}
     ).json()
-    assert body["available"] == 6
+    assert body["available"] == 5
     assert body["unavailable"] == 0
 
 

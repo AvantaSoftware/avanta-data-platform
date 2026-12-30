@@ -53,7 +53,7 @@ def test_dataset_ids_are_unique_socrata_identifiers():
 
 def test_verified_corrections_are_applied():
     dataset_ids = {spec.dataset_id for spec in CATALOG}
-    assert {"d9na-abhe", "h4m3-b4e2", "f8va-cf4m"} <= dataset_ids
+    assert "d9na-abhe" in dataset_ids
     excluded = {item.dataset_id for item in EXCLUDED_DATASETS}
     assert excluded == {"6sji-yk9b", "e2u2-swiw"}
     assert not excluded & dataset_ids
@@ -66,8 +66,6 @@ def test_every_requested_source_is_catalogued():
         "4n4q-k399", "mfmm-jqmq", "gjp9-cutm", "ibyt-yi2f", "uymx-8p3j", "gra4-pcp2",
         # Contractor profile
         "pfdp-zks5", "prwj-nzxa", "6hqw-m3dm", "c82u-588k", "qmzu-gj57",
-        # Documents
-        "dmgg-8hin", "nbae-kzan", "3skv-9na7", "kgcd-kt7i",
         # Opportunities
         "wi7w-2nvm", "b28v-edj8", "hgi6-6wh3", "ceth-n4bn", "9sue-ezhx", "b6m4-qgqv",
         "skc9-met7", "cwhv-7fnp",
@@ -114,11 +112,10 @@ def test_shared_sources_have_a_single_spec():
 
 def test_list_sources_filters_by_module():
     assert len(list_sources()) == len(CATALOG)
-    documents = list_sources(Module.DOCUMENTS)
-    assert {spec.source_id for spec in documents} == {
-        f"secop_document_references_{period}"
-        for period in ("2026", "2025", "2024", "2023", "2022", "until_2021")
-    }
+    profile = list_sources(Module.CONTRACTOR_PROFILE)
+    assert {spec.dataset_id for spec in profile} == {
+        "pfdp-zks5", "prwj-nzxa", "6hqw-m3dm", "c82u-588k", "qmzu-gj57",
+    }  # fmt: skip
 
 
 def test_get_source_rejects_unknown_ids():
