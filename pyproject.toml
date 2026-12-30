@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# ETL worker and documents worker (installed inside the Airflow image).
+# ETL worker (installed inside the Airflow image).
 processing = [
     "polars>=2.2.0,<3",              # Processing engine; reads and writes Parquet natively (no PyArrow).
     "httpx>=0.28.1,<0.29",           # HTTP client for the future SECOP II ingestion.

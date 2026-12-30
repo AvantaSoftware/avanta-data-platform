@@ -7,7 +7,7 @@
 #
 # Prepares: an isolated vhost, a dedicated Airflow user without management tags, permissions on
 # that vhost only, vhost limits and the maximum acknowledgement time for long tasks.
-# It declares no queues: the CeleryExecutor declares `etl` and `documents` with the arguments it
+# It declares no queues: the CeleryExecutor declares `etl` with the arguments it
 # expects (pre-declaring them with other arguments would cause PRECONDITION_FAILED). It creates no
 # business producers, consumers or messages.
 # =============================================================================================

@@ -22,7 +22,6 @@ CORE_CONTAINERS = (
     "avanta-airflow-scheduler-1",
     "avanta-airflow-dag-processor-1",
     "avanta-airflow-worker-etl-1",
-    "avanta-airflow-worker-documents-1",
 )
 
 

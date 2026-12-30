@@ -2,22 +2,16 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "ListarDatasetsYDocumentosAutorizados",
+      "Sid": "ListarDatasets",
       "Effect": "Allow",
       "Action": ["s3:ListBucket", "s3:GetBucketLocation"],
-      "Resource": ["arn:aws:s3:::gold", "arn:aws:s3:::documents"]
+      "Resource": ["arn:aws:s3:::gold"]
     },
     {
       "Sid": "LeerDatasetsParquetDeGold",
       "Effect": "Allow",
       "Action": ["s3:GetObject"],
       "Resource": ["arn:aws:s3:::gold/*"]
-    },
-    {
-      "Sid": "LeerSoloDocumentosRedactados",
-      "Effect": "Allow",
-      "Action": ["s3:GetObject"],
-      "Resource": ["arn:aws:s3:::documents/redactados/*"]
     }
   ]
 }

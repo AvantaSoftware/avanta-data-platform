@@ -114,9 +114,9 @@ def test_prefix(run_id: str, s3_root: BaseClient) -> Iterator[str]:
     """Prefix of the test objects; at the end, deletes every version of them (root account)."""
     prefix = f"_infra-test/{run_id}"
     yield prefix
-    # Some policies only allow sub-prefixes (logs/airflow/, logs/services/,
-    # documents/redactados/): the tests write under "<sub-prefix>/<prefix>".
-    prefixes = [prefix] + [f"{sub}/{prefix}" for sub in ("airflow", "services", "redactados")]
+    # Some policies only allow sub-prefixes (logs/airflow/, logs/services/):
+    # the tests write under "<sub-prefix>/<prefix>".
+    prefixes = [prefix] + [f"{sub}/{prefix}" for sub in ("airflow", "services")]
     for bucket in [b["Name"] for b in s3_root.list_buckets()["Buckets"]]:
         paginator = s3_root.get_paginator("list_object_versions")
         for page in (p for pf in prefixes for p in paginator.paginate(Bucket=bucket, Prefix=pf)):

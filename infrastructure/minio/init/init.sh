@@ -34,7 +34,6 @@ bronze:on:off
 staging:off:off
 silver:off:off
 gold:on:off
-documents:on:off
 history:on:on
 logs:off:off
 audit:on:on

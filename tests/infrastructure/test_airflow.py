@@ -92,8 +92,6 @@ def test_celery_routes_tasks_to_each_worker_and_ships_logs(api, s3_root):
     }
     assert tasks["on_etl_queue"]["queue"] == "etl"
     assert tasks["on_etl_queue"]["hostname"].startswith("worker-etl")
-    assert tasks["on_documents_queue"]["queue"] == "documents"
-    assert tasks["on_documents_queue"]["hostname"].startswith("worker-documents")
 
     # Remote logs: one file per task in logs/airflow/dag_id=.../run_id=.../
     prefix = f"airflow/dag_id={SMOKE_DAG}/run_id={run_id}/"

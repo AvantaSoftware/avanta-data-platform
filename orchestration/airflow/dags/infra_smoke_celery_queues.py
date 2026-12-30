@@ -1,6 +1,6 @@
-"""Infrastructure test (NOT production): distributed execution on both queues.
+"""Infrastructure test (NOT production): distributed execution on the worker queue.
 
-Checks that the CeleryExecutor routes one task to each queue (`etl` and `documents`), that each
+Checks that the CeleryExecutor routes a task to the `etl` queue, that the
 worker runs it with its own configuration (hostname, POLARS_MAX_THREADS) and that the task log
 reaches MinIO (logs/airflow/). It reads and writes no real data and has no schedule: it only runs
 manually (`airflow dags trigger infra_smoke_celery_queues`).
@@ -49,18 +49,12 @@ def infra_smoke_celery_queues() -> None:
     def on_etl_queue() -> dict[str, str]:
         return _report("etl")
 
-    @task(queue="documents")
-    def on_documents_queue() -> dict[str, str]:
-        return _report("documents")
-
     @task(queue="etl")
-    def check(etl: dict[str, str], documents: dict[str, str]) -> None:
+    def check(etl: dict[str, str]) -> None:
         assert etl["service"] == "avanta-worker-etl", etl
-        assert documents["service"] == "avanta-worker-documents", documents
         assert etl["polars_threads"] == etl["POLARS_MAX_THREADS"], etl
-        assert documents["polars_threads"] == documents["POLARS_MAX_THREADS"], documents
 
-    check(on_etl_queue(), on_documents_queue())
+    check(on_etl_queue())
 
 
 infra_smoke_celery_queues()

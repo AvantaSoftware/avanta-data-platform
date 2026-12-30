@@ -4,7 +4,7 @@
 #   Persistence     postgres (avanta_analytics · avanta_core · airflow_metadata), minio
 #   Messaging       rabbitmq (CeleryExecutor broker)
 #   Orchestration   airflow-apiserver, airflow-scheduler, airflow-dag-processor
-#   Processing      airflow-worker-etl (etl queue), airflow-worker-documents (documents queue)
+#   Processing      airflow-worker-etl (etl queue)
 #   Observability   fluent-bit (service logs → MinIO)
 #   Initialisation  postgres-init, minio-init, rabbitmq-init, airflow-init (idempotent)
 #   Data Serving    data-serving ("serving" profile: not started by default)
@@ -356,7 +356,7 @@ services:
         limits: {cpus: "${AIRFLOW_DAG_PROCESSOR_CPUS}", memory: "${AIRFLOW_DAG_PROCESSOR_MEMORY}"}
 
   # ------------------------------------------------------------------------------------------
-  # Specialised workers (same image, different queue and parameters)
+  # Workers (one per queue)
   # Rule: concurrency × POLARS_MAX_THREADS ≤ assigned CPUs, so the CPU is not oversubscribed.
   # ------------------------------------------------------------------------------------------
   airflow-worker-etl:
@@ -387,35 +387,6 @@ services:
     deploy:
       resources:
         limits: {cpus: "${ETL_WORKER_CPUS}", memory: "${ETL_WORKER_MEMORY}"}
-
-  airflow-worker-documents:
-    <<: *airflow-common
-    hostname: worker-documents
-    command:
-      - celery
-      - worker
-      - --queues
-      - documents
-      - --concurrency
-      - "${DOCUMENTS_WORKER_CONCURRENCY}"
-      - --celery-hostname
-      - documents@%h
-      - --without-gossip
-      - --without-mingle
-    environment:
-      <<: *worker-env
-      APP_SERVICE_NAME: avanta-worker-documents
-      POLARS_MAX_THREADS: ${DOCUMENTS_WORKER_POLARS_MAX_THREADS}
-    healthcheck:
-      test: ["CMD-SHELL", "celery --app airflow.providers.celery.executors.celery_executor.app inspect ping -d \"documents@$${HOSTNAME}\" --timeout 10"]
-      interval: 60s
-      timeout: 30s
-      retries: 5
-      start_period: 60s
-    stop_grace_period: ${WORKER_STOP_GRACE_PERIOD}
-    deploy:
-      resources:
-        limits: {cpus: "${DOCUMENTS_WORKER_CPUS}", memory: "${DOCUMENTS_WORKER_MEMORY}"}
 
   # ------------------------------------------------------------------------------------------
   # Observability: service logs → MinIO

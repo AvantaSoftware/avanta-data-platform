@@ -7,7 +7,7 @@
 # added, installed with uv from uv.lock and validated against the official Airflow constraints
 # file: if the lock drifts from the constraints, the build fails.
 #
-# Both workers share this image and differ only in their queue and parameters.
+# The workers run this same image; only their queue and parameters are set in compose.
 # =============================================================================================
 # References pinned by digest (multi-platform index): the tag documents the version and the
 # digest guarantees the build always starts from the same bytes.

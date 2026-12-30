@@ -20,7 +20,6 @@ EXPECTED_BUCKETS = {
     "staging": (None, False),
     "silver": (None, False),
     "gold": ("Enabled", False),
-    "documents": ("Enabled", False),
     "history": ("Enabled", True),
     "logs": (None, False),
     "audit": ("Enabled", True),
@@ -59,7 +58,7 @@ def test_processing_reads_and_writes_working_layers(s3_processing, test_prefix):
 
 
 def test_processing_cannot_delete_immutable_layers(s3_processing, test_prefix):
-    for bucket in ("bronze", "documents", "history", "audit", "manifests"):
+    for bucket in ("bronze", "history", "audit", "manifests"):
         key = f"{test_prefix}/append-only.txt"
         s3_processing.put_object(Bucket=bucket, Key=key, Body=b"evidence")
         _denied(lambda b=bucket, k=key: s3_processing.delete_object(Bucket=b, Key=k))
@@ -72,19 +71,12 @@ def test_processing_has_no_access_to_logs(s3_processing, test_prefix):
 def test_serving_is_read_only_and_scoped(s3_root, s3_serving, test_prefix):
     s3_root.put_object(Bucket="gold", Key=f"{test_prefix}/served.txt", Body=b"gold")
     s3_root.put_object(Bucket="silver", Key=f"{test_prefix}/private.txt", Body=b"silver")
-    s3_root.put_object(Bucket="documents", Key=f"{test_prefix}/raw.txt", Body=b"raw")
-    s3_root.put_object(Bucket="documents", Key=f"redactados/{test_prefix}/ok.txt", Body=b"red")
 
     assert s3_serving.get_object(Bucket="gold", Key=f"{test_prefix}/served.txt")["Body"].read() == b"gold"
     s3_serving.list_objects_v2(Bucket="gold", Prefix=test_prefix)
-    assert (
-        s3_serving.get_object(Bucket="documents", Key=f"redactados/{test_prefix}/ok.txt")["Body"].read()
-        == b"red"
-    )
     _denied(lambda: s3_serving.put_object(Bucket="gold", Key=f"{test_prefix}/w.txt", Body=b"w"))
     _denied(lambda: s3_serving.delete_object(Bucket="gold", Key=f"{test_prefix}/served.txt"))
     _denied(lambda: s3_serving.get_object(Bucket="silver", Key=f"{test_prefix}/private.txt"))
-    _denied(lambda: s3_serving.get_object(Bucket="documents", Key=f"{test_prefix}/raw.txt"))
 
 
 def test_airflow_logs_account_is_limited_to_airflow_prefix(s3_airflow_logs, test_prefix):

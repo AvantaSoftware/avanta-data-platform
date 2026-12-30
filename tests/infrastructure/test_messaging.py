@@ -81,8 +81,7 @@ def test_vhost_limits_and_policies(management, env):
 
 
 def test_celery_queues_have_consumers(management, env):
-    """Both workers consume their queues (etl and documents) in the platform vhost."""
+    """The worker consumes its queue (etl) in the platform vhost."""
     queues = {q["name"]: q for q in management.get(f"/queues/{env['RABBITMQ_VHOST']}").json()}
-    for name in ("etl", "documents"):
-        assert name in queues, f"queue {name} is missing"
-        assert queues[name]["consumers"] >= 1, f"queue {name} has no consumers"
+    assert "etl" in queues, "queue etl is missing"
+    assert queues["etl"]["consumers"] >= 1, "queue etl has no consumers"

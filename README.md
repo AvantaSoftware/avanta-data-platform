@@ -9,9 +9,9 @@ or artificial intelligence yet.
 | Service | Technology | Role |
 |---|---|---|
 | `postgres` | PostgreSQL 17.12 | Databases `avanta_analytics` (schemas `business`, `metadata`, `pipeline`), `avanta_core` (empty) and `airflow_metadata` |
-| `minio` | PGSTY SILO 2026-12-16 (S3) | Buckets `bronze`, `staging`, `silver`, `gold`, `documents`, `history`, `logs`, `audit`, `manifests`, `quarantine` |
+| `minio` | PGSTY SILO 2026-12-16 (S3) | Buckets `bronze`, `staging`, `silver`, `gold`, `history`, `logs`, `audit`, `manifests`, `quarantine` |
 | `rabbitmq` | RabbitMQ 4.4.2 | Celery broker (vhost `avanta`) |
-| `airflow-*` | Airflow 3.4.1 + CeleryExecutor | API server, scheduler, DAG processor and two workers: queues `etl` and `documents` |
+| `airflow-*` | Airflow 3.4.1 + CeleryExecutor | API server, scheduler, DAG processor and one worker: queue `etl` |
 | `fluent-bit` | Fluent Bit 5.2.2 | Ships the container logs to `logs/services/` |
 | `data-serving` | FastAPI (`serving` profile) | Read API; for now only `/health` and `/health/ready` |
 
